@@ -1856,3 +1856,5 @@ td .ac-selo { padding: 0 4px; border: 0; background: none; font-size: 0.8rem; cu
 .modal.ex-modal { width: min(980px, calc(100vw - 2rem)); }
 .ex-tabela td, .ex-tabela th, .ex-evolucao td, .ex-evolucao th { vertical-align: top; }
 .ex-cartao .secao-cabecalho { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+.rel-item { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px 2px; margin: 0 0 12px; }
+.rel-item legend { font-weight: 600; padding: 0 6px; }

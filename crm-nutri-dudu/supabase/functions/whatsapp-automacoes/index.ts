@@ -1,7 +1,7 @@
 // Edge Function "whatsapp-automacoes" do CRM Nutri Dudu — ARQUIVO GERADO, não edite à mão.
 // Gerado por supabase/montar-funcoes.mjs a partir de js/*.js e supabase/fonte/*.js.
 // Para publicar: Supabase › Edge Functions › (nova função ou a existente) › cole este arquivo inteiro › Deploy.
-// Versão: a84cd3
+// Versão: 5b8a43
 
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
 
@@ -3592,6 +3592,103 @@ Chave Pix: ${geral.chavePix || 'não cadastrada (chame a equipe)'}${blocoProjeto
     };
   }
 
+  // ---------------- Relatórios para o paciente (textos escritos pela IA, revisados pelo nutricionista) ----------------
+
+  /** Chama o Claude oferecendo uma ferramenta e devolve a entrada dela (com uma segunda tentativa). */
+  async function chamarComFerramenta({ anthropic, modelo, system, conteudo, ferramenta, valido, maxTokens = 6000 }) {
+    const pedido = [{ role: 'user', content: conteudo }];
+    let resposta = null;
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      resposta = await anthropic.messages.create({
+        model: modelo, max_tokens: maxTokens, system, tools: [ferramenta],
+        messages: tentativa === 0 ? pedido : [...pedido, { role: 'assistant', content: resposta.content }, { role: 'user', content: [
+          ...resposta.content.filter((b) => b.type === 'tool_use').map((b) => ({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'Faltaram campos obrigatórios.' })),
+          { type: 'text', text: `Use a ferramenta ${ferramenta.name} com todos os campos obrigatórios. Não responda em texto.` },
+        ] }],
+      });
+      if (resposta.stop_reason === 'max_tokens') throw new Error('O texto ficou longo demais. Tente de novo.');
+      if (resposta.stop_reason === 'refusal') throw new Error('A IA não conseguiu escrever este relatório.');
+      const uso = resposta.content.find((b) => b.type === 'tool_use' && b.name === ferramenta.name);
+      if (uso?.input && valido(uso.input)) return uso.input;
+    }
+    throw new Error('A IA não devolveu o texto no formato esperado. Tente de novo.');
+  }
+
+  const ESTILO_RELATORIO = [
+    'Você escreve textos para relatórios que um nutricionista brasileiro entrega aos pacientes.',
+    'Escreva em português do Brasil, falando com o paciente por "você", em tom próximo, mas profissional:',
+    'use "para" (nunca "pra"), sem gírias e sem emojis. Frases curtas e linguagem simples, sem termos técnicos sem explicação.',
+    'Nunca faça diagnóstico médico nem indique medicamentos ou doses de suplementos. Quando um resultado pedir avaliação médica, diga isso com calma.',
+    'Use só os dados informados; não invente números. Responda sempre chamando a ferramenta indicada, uma única vez.',
+  ].join('\n');
+
+  const FERRAMENTA_RELATORIO_EXAME = {
+    name: 'escrever_relatorio_exame',
+    description: 'Textos do relatório de exames para o paciente.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        introducao: { type: 'string', description: '2 a 3 frases: o que foi avaliado e a visão geral dos resultados.' },
+        itens: {
+          type: 'array',
+          description: 'Um item para cada resultado fora da referência, na ordem recebida.',
+          items: {
+            type: 'object',
+            properties: {
+              nome: { type: 'string' },
+              explicacao: { type: 'string', description: 'O que é esse exame e o que o resultado indica, em 1 a 2 frases.' },
+              orientacoes: { type: 'string', description: 'Orientações de alimentação práticas, em 2 a 4 tópicos começando com "- ".' },
+            },
+            required: ['nome', 'explicacao', 'orientacoes'],
+          },
+        },
+        orientacoesGerais: { type: 'string', description: 'Fechamento em 2 a 3 frases: próximos passos e incentivo.' },
+      },
+      required: ['introducao', 'itens', 'orientacoesGerais'],
+    },
+  };
+
+  const FERRAMENTA_RELATORIO_EVOLUCAO = {
+    name: 'escrever_relatorio_evolucao',
+    description: 'Textos do relatório de evolução do acompanhamento.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        resumo: { type: 'string', description: '1 a 2 parágrafos curtos sobre a evolução, citando os números mais importantes.' },
+        conquistas: { type: 'array', items: { type: 'string' }, description: '3 a 5 conquistas concretas, uma frase cada.' },
+        proximosPassos: { type: 'array', items: { type: 'string' }, description: '2 a 4 próximos passos, uma frase cada.' },
+      },
+      required: ['resumo', 'conquistas', 'proximosPassos'],
+    },
+  };
+
+  const textoLimpo = (v, max = 1500) => String(v ?? '').trim().slice(0, max);
+
+  async function escreverRelatorioExame({ anthropic, modelo, dados }) {
+    const entrada = await chamarComFerramenta({
+      anthropic, modelo, ferramenta: FERRAMENTA_RELATORIO_EXAME,
+      system: ESTILO_RELATORIO,
+      conteudo: [{ type: 'text', text: `Escreva o relatório dos exames abaixo para o paciente, com a ferramenta ${FERRAMENTA_RELATORIO_EXAME.name}.\n\nDados (JSON):\n${JSON.stringify(dados)}` }],
+      valido: (i) => typeof i.introducao === 'string' && Array.isArray(i.itens),
+    });
+    return {
+      introducao: textoLimpo(entrada.introducao),
+      itens: entrada.itens.slice(0, 60).map((i) => ({ nome: textoLimpo(i.nome, 120), explicacao: textoLimpo(i.explicacao, 600), orientacoes: textoLimpo(i.orientacoes, 900) })),
+      orientacoesGerais: textoLimpo(entrada.orientacoesGerais),
+    };
+  }
+
+  async function escreverRelatorioEvolucao({ anthropic, modelo, dados }) {
+    const entrada = await chamarComFerramenta({
+      anthropic, modelo, ferramenta: FERRAMENTA_RELATORIO_EVOLUCAO,
+      system: ESTILO_RELATORIO,
+      conteudo: [{ type: 'text', text: `Escreva os textos do relatório de evolução do acompanhamento nutricional abaixo, com a ferramenta ${FERRAMENTA_RELATORIO_EVOLUCAO.name}.\n\nDados (JSON):\n${JSON.stringify(dados)}` }],
+      valido: (i) => typeof i.resumo === 'string' && Array.isArray(i.conquistas) && Array.isArray(i.proximosPassos),
+    });
+    const lista = (l) => (Array.isArray(l) ? l : []).slice(0, 8).map((x) => textoLimpo(x, 300)).filter(Boolean);
+    return { resumo: textoLimpo(entrada.resumo, 2500), conquistas: lista(entrada.conquistas), proximosPassos: lista(entrada.proximosPassos) };
+  }
+
   function criarEnvioEquipe({ repo, whatsapp, relogio = criarRelogio(), quemEsta, automacoes = null, anthropic = null, baixarExame = null, modeloExames = 'claude-opus-5-5' }) {
     /**
      * Situação de cada modelo do sistema na Meta e, se pedido, cria os que faltam
@@ -3660,6 +3757,22 @@ Chave Pix: ${geral.chavePix || 'não cadastrada (chame a equipe)'}${blocoProjeto
           return json({ erro: erro.message || 'Não foi possível analisar o exame.' }, 502);
         }
       }
+      // Relatórios para o paciente: a IA escreve os textos a partir dos dados já revisados (sem nome do paciente).
+      if (corpo?.acao === 'relatorio-exame' || corpo?.acao === 'relatorio-evolucao') {
+        if (!['admin', 'profissional'].includes(usuario.papel)) return json({ erro: 'Seu perfil não tem acesso aos dados clínicos.' }, 403);
+        if (!anthropic) return json({ erro: 'A IA não está configurada no servidor.' }, 503);
+        const dados = corpo.dados && typeof corpo.dados === 'object' ? corpo.dados : null;
+        if (!dados || JSON.stringify(dados).length > 60000) return json({ erro: 'Dados do relatório inválidos.' }, 400);
+        try {
+          const textos = corpo.acao === 'relatorio-exame'
+            ? await escreverRelatorioExame({ anthropic, modelo: modeloExames, dados })
+            : await escreverRelatorioEvolucao({ anthropic, modelo: modeloExames, dados });
+          return json({ ok: true, textos });
+        } catch (erro) {
+          console.error(corpo.acao, erro);
+          return json({ erro: erro.message || 'Não foi possível escrever o relatório.' }, 502);
+        }
+      }
       // Administrador: rodar as mensagens automáticas agora (sem esperar o agendamento).
       if (corpo?.acao === 'rodar-automacoes') {
         if (usuario.papel !== 'admin') return json({ erro: 'Só o administrador roda as mensagens automáticas.' }, 403);
@@ -3723,7 +3836,7 @@ Chave Pix: ${geral.chavePix || 'não cadastrada (chame a equipe)'}${blocoProjeto
   return {
     criarRelogio, repoSupabase, emailResend, whatsappCloud, outroFormatoBR, assinaturaValida, chaveTelefone, formatarDoWhatsapp,
     FERRAMENTAS, instrucoes, criarFerramentas, carregarContexto, montarHistorico, responder, custoDe, STATUS_FUTURO,
-    criarWebhook, criarEnvioEquipe, PADRAO_AGENTE, textoDaMensagem, diasDoAgente, analisarExame, FERRAMENTA_EXAME,
+    criarWebhook, criarEnvioEquipe, PADRAO_AGENTE, textoDaMensagem, diasDoAgente, analisarExame, FERRAMENTA_EXAME, escreverRelatorioExame, escreverRelatorioEvolucao,
   };
 })();
 

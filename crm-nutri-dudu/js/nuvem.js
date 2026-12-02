@@ -348,6 +348,17 @@ NutriDudu.nuvem = (function () {
     const { error } = await obterCliente().storage.from(BUCKET_EXAMES).remove([chave]);
     if (error) falhar(error, 'Não foi possível apagar o arquivo do exame.');
   }
+  /** Pede ao servidor os textos de um relatório (acao: 'relatorio-exame' | 'relatorio-evolucao'). */
+  async function textosRelatorio(acao, dados) {
+    const { data, error } = await obterCliente().functions.invoke('whatsapp-enviar', { body: { acao, dados } });
+    if (error) {
+      let msg = '';
+      try { msg = (await error.context?.json())?.erro || ''; } catch (e) { /* resposta sem JSON */ }
+      throw new Error(msg || 'Não foi possível falar com o servidor.');
+    }
+    if (data?.erro) throw new Error(data.erro);
+    return data.textos;
+  }
   /** Pede ao servidor a leitura do laudo com IA. */
   async function analisarExame(exameId) {
     const { data, error } = await obterCliente().functions.invoke('whatsapp-enviar', { body: { acao: 'analisar-exame', exameId } });
@@ -436,6 +447,6 @@ NutriDudu.nuvem = (function () {
     sessaoAtual, entrar, sair, trocarSenha, carregarPerfil, perfilAtual, veClinico, listarPerfis, atualizarPerfil, registrarAcesso,
     carregarTudo, criar, alterar, apagar, gravarLote, substituirTudo, ouvir, parar,
     fotoSalvar, fotoLer, fotoRemover, fotosLimpar,
-    exameSalvar, exameLer, exameRemover, analisarExame,
+    exameSalvar, exameLer, exameRemover, analisarExame, textosRelatorio,
   };
 })();

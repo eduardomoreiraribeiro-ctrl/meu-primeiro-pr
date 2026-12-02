@@ -65,6 +65,7 @@ NutriDudu.examesFicha = (function () {
           </div>
           <span class="acoes-linha sem-margem">
             <button type="button" class="btn btn-pequeno" data-ex-abrir>Ver arquivo</button>
+            ${a ? '<button type="button" class="btn btn-pequeno btn-primary" data-ex-relatorio>📄 Relatório para o paciente</button>' : ''}
             ${a ? '<button type="button" class="btn btn-pequeno" data-ex-revisar>Editar resultados</button>' : ''}
             <button type="button" class="btn btn-pequeno${a ? '' : ' btn-primary'}" data-ex-analisar>${a ? 'Analisar de novo' : '🤖 Analisar com IA'}</button>
             <button type="button" class="btn btn-pequeno btn-texto-perigo" data-ex-apagar>Apagar</button>
@@ -247,6 +248,7 @@ NutriDudu.examesFicha = (function () {
       if (!exame) return;
       cartao.querySelector('[data-ex-abrir]')?.addEventListener('click', () => abrirArquivo(exame));
       cartao.querySelector('[data-ex-revisar]')?.addEventListener('click', () => revisar(c, exame));
+      cartao.querySelector('[data-ex-relatorio]')?.addEventListener('click', (e) => NutriDudu.relatorios.exame(c, exame, e.currentTarget));
       cartao.querySelector('[data-ex-analisar]')?.addEventListener('click', (e) => analisar(c, exame, e.currentTarget));
       cartao.querySelector('[data-ex-apagar]')?.addEventListener('click', () => apagar(exame));
     });
