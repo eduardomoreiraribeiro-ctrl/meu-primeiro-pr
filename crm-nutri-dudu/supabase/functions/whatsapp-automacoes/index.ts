@@ -1,7 +1,7 @@
 // Edge Function "whatsapp-automacoes" do CRM Nutri Dudu — ARQUIVO GERADO, não edite à mão.
 // Gerado por supabase/montar-funcoes.mjs a partir de js/*.js e supabase/fonte/*.js.
 // Para publicar: Supabase › Edge Functions › (nova função ou a existente) › cole este arquivo inteiro › Deploy.
-// Versão: 5c3b5f
+// Versão: a84cd3
 
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
 
@@ -3540,6 +3540,7 @@ Chave Pix: ${geral.chavePix || 'não cadastrada (chame a equipe)'}${blocoProjeto
       '- situacao: "abaixo" ou "acima" quando o valor estiver fora da faixa; "adequado" quando estiver dentro.',
       '- Não faça diagnóstico médico. O resumo traz só pontos de atenção úteis para a conduta nutricional, em português do Brasil, linguagem simples.',
       '- Se o arquivo não for um laudo de exames ou estiver ilegível, devolva itens vazio e explique no resumo.',
+      '- Responda SEMPRE chamando a ferramenta registrar_resultados, uma única vez, sem texto fora dela.',
     ].join('\n');
   }
 
@@ -3555,19 +3556,29 @@ Chave Pix: ${geral.chavePix || 'não cadastrada (chame a equipe)'}${blocoProjeto
         ? { type: 'image', source: { type: 'base64', media_type: arquivo.tipo, data: arquivo.base64 } }
         : null;
     if (!anexo) throw new Error('Formato não aceito: envie PDF, JPG ou PNG.');
-    const resposta = await anthropic.messages.create({
-      model: modelo,
-      max_tokens: 8000,
-      system: instrucoesExame(paciente),
-      tools: [FERRAMENTA_EXAME],
-      tool_choice: { type: 'tool', name: FERRAMENTA_EXAME.name },
-      messages: [{ role: 'user', content: [anexo, { type: 'text', text: 'Registre os resultados deste laudo.' }] }],
-    });
-    if (resposta.stop_reason === 'max_tokens') throw new Error('O laudo é muito longo para analisar de uma vez. Tente enviar as páginas em partes.');
-    if (resposta.stop_reason === 'refusal') throw new Error('A IA não conseguiu analisar este arquivo.');
-    const uso = resposta.content.find((b) => b.type === 'tool_use' && b.name === FERRAMENTA_EXAME.name);
-    const entrada = uso?.input;
-    if (!entrada || !Array.isArray(entrada.itens)) throw new Error('A IA não devolveu os resultados no formato esperado. Tente de novo.');
+    // Alguns modelos não aceitam "tool_choice" obrigatório: a ferramenta fica disponível e a instrução pede o uso.
+    // Se a resposta vier sem a ferramenta, tenta mais uma vez lembrando a regra.
+    const pedido = [{ role: 'user', content: [anexo, { type: 'text', text: 'Registre os resultados deste laudo usando a ferramenta registrar_resultados.' }] }];
+    let resposta = null;
+    let entrada = null;
+    for (let tentativa = 0; tentativa < 2 && !entrada; tentativa++) {
+      resposta = await anthropic.messages.create({
+        model: modelo,
+        max_tokens: 8000,
+        system: instrucoesExame(paciente),
+        tools: [FERRAMENTA_EXAME],
+        messages: tentativa === 0 ? pedido : [...pedido, { role: 'assistant', content: resposta.content }, { role: 'user', content: [
+          // Uma chamada de ferramenta com dados incompletos precisa de resposta antes do novo pedido.
+          ...resposta.content.filter((b) => b.type === 'tool_use').map((b) => ({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'Faltou a lista "itens" com os resultados.' })),
+          { type: 'text', text: 'Use a ferramenta registrar_resultados para registrar todos os resultados, com a lista "itens". Não responda em texto.' },
+        ] }],
+      });
+      if (resposta.stop_reason === 'max_tokens') throw new Error('O laudo é muito longo para analisar de uma vez. Tente enviar as páginas em partes.');
+      if (resposta.stop_reason === 'refusal') throw new Error('A IA não conseguiu analisar este arquivo.');
+      const uso = resposta.content.find((b) => b.type === 'tool_use' && b.name === FERRAMENTA_EXAME.name);
+      if (uso?.input && Array.isArray(uso.input.itens)) entrada = uso.input;
+    }
+    if (!entrada) throw new Error('A IA não devolveu os resultados no formato esperado. Tente de novo.');
     const texto = (v, max = 200) => String(v ?? '').trim().slice(0, max);
     return {
       laboratorio: texto(entrada.laboratorio, 120),
