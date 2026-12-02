@@ -102,24 +102,24 @@ NutriDudu.mensagensManuais = (function () {
       add({ chave: `pre:${c.id}`, tipo: 'pre', pessoa: pessoaPor[c.pessoaId], consulta: c, detalhe: `Primeira consulta ${utils.data(c.inicio).slice(0, 5)} às ${utils.hora(c.inicio)}`, precisaLink: true });
     });
 
-    // 3. Check-in programado que já deu a hora (até 1 dia de atraso).
+    // 3. Check-in programado que já deu a hora: fica na lista até ser enviado, enquanto o prazo de resposta valer.
     const C = NutriDudu.checkin;
     if (C && d.checkinCfg) {
       d.pessoas.forEach((p) => {
         const prog = p.checkinProgramado;
         if (!prog?.ativo || prog.pausado || p.status === 'inativo') return;
         const slot = C.ultimoEnvioDevido(prog, agora);
-        if (!slot || prog.ultimoSlot === C.isoLocal(slot) || agora - slot > DIA) return;
+        if (!slot || prog.ultimoSlot === C.isoLocal(slot) || agora - slot > (Number(prog.prazoDias) || 3) * DIA) return;
         const q = d.checkinCfg.questionarios.find((x) => x.id === prog.questionarioId && x.ativo !== false);
         if (!q) return;
-        add({ chave: `checkin:${p.id}:${C.isoLocal(slot)}`, tipo: 'checkin', pessoa: p, questionario: q, slot, detalhe: `${q.titulo} · programado ${NOMES_DIA[slot.getDay()]} às ${utils.hora(slot)}`, precisaLink: true });
+        add({ chave: `checkin:${p.id}:${C.isoLocal(slot)}`, tipo: 'checkin', pessoa: p, questionario: q, slot, detalhe: `${q.titulo} · programado ${utils.isoDia(slot) === utils.isoDia(agora) ? 'hoje' : `${NOMES_DIA[slot.getDay()]} (${utils.data(slot).slice(0, 5)})`} às ${utils.hora(slot)}${utils.isoDia(slot) < utils.isoDia(agora) ? ' · atrasado' : ''}`, precisaLink: true });
       });
-      // 3b. Check-in que já saiu por e-mail: manda o mesmo link pelo WhatsApp.
-      (d.checkins || []).filter((ck) => ck.canal === 'email' && !ck.whatsEm && !ck.respondidoEm && !ck.cancelado && ck.codigo && agora - new Date(ck.enviadoEm) < DIA)
+      // 3b. Check-in que já saiu por e-mail: manda o mesmo link pelo WhatsApp (enquanto o prazo de resposta valer).
+      (d.checkins || []).filter((ck) => ck.canal === 'email' && !ck.whatsEm && !ck.respondidoEm && !ck.cancelado && ck.codigo && (ck.prazo ? new Date(ck.prazo) > agora : agora - new Date(ck.enviadoEm) < 3 * DIA))
         .forEach((ck) => {
           const p = pessoaPor[ck.pessoaId];
           const fim = new Date(ck.prazo);
-          add({ chave: `ckmail:${ck.id}`, tipo: 'checkin', pessoa: p, checkin: ck, detalhe: `${ck.titulo} · já foi por e-mail`,
+          add({ chave: `ckmail:${ck.id}`, tipo: 'checkin', pessoa: p, checkin: ck, detalhe: `${ck.titulo} · já foi por e-mail${utils.isoDia(ck.enviadoEm) < utils.isoDia(agora) ? ` em ${utils.data(ck.enviadoEm).slice(0, 5)}` : ''}`,
             texto: texto('checkinDisponivel', [primeiroNome(p?.nome), String(ck.titulo || 'check-in').toLowerCase(), linkCheckin(ck.codigo), `${NOMES_DIA[fim.getDay()]} (${utils.data(fim).slice(0, 5)})`], p) });
         });
       // 4. Lembrete do check-in: último dia do prazo, ainda sem resposta.
@@ -193,7 +193,8 @@ NutriDudu.mensagensManuais = (function () {
       const p = (await store.get('pessoas', item.pessoa.id)) || item.pessoa;
       const prog = p.checkinProgramado;
       const codigo = ficha.novoCodigo();
-      const fim = new Date(item.slot); fim.setDate(fim.getDate() + (Number(prog.prazoDias) || 3)); fim.setHours(23, 59, 0, 0);
+      // Prazo contado a partir do envio (se sair atrasado, o paciente não perde dias).
+      const fim = new Date(Math.max(new Date(item.slot).getTime(), Date.now())); fim.setDate(fim.getDate() + (Number(prog.prazoDias) || 3)); fim.setHours(23, 59, 0, 0);
       await store.create('checkins', {
         pessoaId: p.id, questionarioId: item.questionario.id, titulo: item.questionario.titulo, perguntas: C.montarPerguntas(item.questionario, cfg.perguntas), codigo,
         enviadoEm: agoraIso, prazo: fim.toISOString(), enviadoPor: permissoes.atual(), manual: true, respostas: null, score: null,
