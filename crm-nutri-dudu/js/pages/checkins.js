@@ -61,6 +61,15 @@ NutriDudu.pages.checkins = (function () {
         ${ui.kpi('A revisar', String(filtros.revisar[1].length), 'respondidos e ainda não vistos')}
         ${ui.kpi('Pontos de atenção', String(atencao), 'nota abaixo de 55%')}
       </section>
+      ${(() => {
+        const pad = NutriDudu.checkinPadrao.padraoDe(cfgQ);
+        const qPad = cfgQ.questionarios.find((q) => q.id === pad.questionarioId);
+        const semEnvio = Object.values(pessoaPor).filter((p) => p.status === 'ativo' && !C().programacoes(p).length).length;
+        return `<section class="card ck-padrao"><div class="secao-cabecalho"><div>
+          <h2 class="card-title">🔁 Envio automático para todos os clientes</h2>
+          <p class="muted small">${pad.ativo ? `Todo cliente ativo entra sozinho: <strong>${esc(qPad?.titulo || 'questionário removido')}</strong> · ${esc(C().descreverProgramacao(pad))}. Começa no dia seguinte. Quem você desligar na ficha não volta.` : 'Desligado: clientes novos não ganham envio automático.'}${semEnvio ? ` · <strong>${semEnvio}</strong> cliente(s) ativo(s) ainda sem envio.` : ''}</p></div>
+          <span class="acoes-linha sem-margem"><button type="button" class="btn btn-pequeno" data-padrao-editar>Editar padrão</button></span></div></section>`;
+      })()}
       ${programados.length ? `<section class="card"><h2 class="card-title">⏱️ Envios automáticos (${programados.length})</h2>
         <div class="tabela-rolagem"><table class="tabela-simples"><thead><tr><th>Paciente</th><th>Questionário</th><th>Programação</th><th>Próximo envio</th><th>Situação</th></tr></thead><tbody>
         ${programados.map(({ p, prog, q }) => {
@@ -273,6 +282,38 @@ NutriDudu.pages.checkins = (function () {
   }
 
   // ---------------- Página ----------------
+  /** Padrão do envio automático para todos os clientes ativos. */
+  function editarPadrao(doc, cfg) {
+    const { modal, form: f, ui } = NutriDudu;
+    const pad = NutriDudu.checkinPadrao.padraoDe(doc || {});
+    const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    modal.formulario({
+      titulo: 'Envio automático padrão',
+      textoSalvar: 'Salvar padrão',
+      corpo: `
+        ${f.chave('ativo', 'Ligar para todos os clientes ativos', pad.ativo, { ajuda: 'Quem ainda não tem envio ganha este. Quem já tem continua com o seu.' })}
+        ${f.selecao('questionarioId', 'Questionário', cfg.questionarios.filter((q) => q.ativo !== false).map((q) => [q.id, q.titulo]), pad.questionarioId)}
+        <p class="small" style="margin:0 0 6px"><strong>Dias</strong></p><div class="ck-dias">${DIAS.map((d, i) => `<label><input type="checkbox" name="dia" value="${i}"${(pad.dias || []).includes(i) ? ' checked' : ''}> ${d}</label>`).join('')}</div>
+        <div class="grade-2">
+          ${f.texto('hora', 'Horário', pad.hora, { tipo: 'time' })}
+          ${f.selecao('prazoDias', 'Prazo para responder', { 1: '1 dia', 2: '2 dias', 3: '3 dias', 5: '5 dias', 6: '6 dias' }, String(pad.prazoDias))}
+        </div>
+        <p class="muted small">Mudar o padrão não altera quem já tem envio. Para mudar esses, use a ficha de cada paciente.</p>`,
+      ler: (form) => ({
+        ativo: f.marcado(form, 'ativo'), questionarioId: f.valor(form, 'questionarioId'), modo: 'dias',
+        dias: [...form.querySelectorAll('[name="dia"]:checked')].map((x) => Number(x.value)),
+        hora: f.valor(form, 'hora') || '18:00', prazoDias: Number(f.valor(form, 'prazoDias')) || 3,
+      }),
+      validar: (d) => (d.dias.length ? {} : { _geral: 'Escolha pelo menos um dia.' }),
+      salvar: async (d) => {
+        await salvarCfg(doc, { envioPadrao: d });
+        const n = await NutriDudu.checkinPadrao.sincronizar({ forcar: true });
+        ui.toast(n ? `Padrão salvo. ${n} cliente(s) ganharam o envio automático.` : 'Padrão salvo.');
+        NutriDudu.recarregarPagina();
+      },
+    });
+  }
+
   async function render(container) {
     const { store, ui, permissoes } = NutriDudu;
     if (!permissoes.pode('verClinico')) {
@@ -296,6 +337,7 @@ NutriDudu.pages.checkins = (function () {
       const alvo = (s) => e.target.closest(s);
       if (alvo('[data-aba]')) { estado.aba = alvo('[data-aba]').dataset.aba; NutriDudu.recarregarPagina(); }
       else if (alvo('[data-filtro]')) { estado.filtro = alvo('[data-filtro]').dataset.filtro; NutriDudu.recarregarPagina(); }
+      else if (alvo('[data-padrao-editar]')) editarPadrao(doc, cfg);
       else if (alvo('[data-previa]')) previa(cfg, acharQ(alvo('[data-previa]').dataset.previa), profissionais[0]?.nome);
       else if (alvo('[data-editar-q]')) editarQuestionario(cfg, doc, acharQ(alvo('[data-editar-q]').dataset.editarQ));
       else if (alvo('[data-duplicar-q]')) {

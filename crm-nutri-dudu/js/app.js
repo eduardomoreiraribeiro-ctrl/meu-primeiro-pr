@@ -62,6 +62,8 @@
     try {
       // Movimentos automáticos do funil de acompanhamento (retorno, renovação…).
       await NutriDudu.funil.sincronizar();
+      // Clientes ativos sem envio automático de check-in ganham o envio padrão.
+      await NutriDudu.checkinPadrao?.sincronizar();
       await pagina.render(destino, params);
     } catch (erro) {
       console.error(erro);
