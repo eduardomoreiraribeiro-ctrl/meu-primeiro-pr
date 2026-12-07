@@ -166,7 +166,14 @@ NutriDudu.checkin = (function () {
   const CAMPOS_PROGRAMACAO = ['checkinProgramado', 'checkinProgramado2'];
   /** [{ campo, prog }] das programações que existem no cadastro (ativas ou não). */
   /** Falha de envio que ainda vale (some quando aquele check-in já saiu por outro caminho). */
-  const falhaAtual = (prog) => (prog?.tentativa && prog.tentativa.slot !== prog.ultimoSlot ? prog.tentativa : null);
+  // Só conta a falha do envio mais recente, ainda no prazo e que não saiu por outro caminho.
+  function falhaAtual(prog, agora = new Date()) {
+    const t = prog?.tentativa;
+    if (!t || t.slot === prog.ultimoSlot) return null;
+    const devido = ultimoEnvioDevido(prog, agora);
+    if (!devido || isoLocal(devido) !== t.slot) return null;
+    return agora - devido <= (Number(prog.prazoDias) || 3) * 864e5 ? t : null;
+  }
   const programacoes = (pessoa) => CAMPOS_PROGRAMACAO.filter((campo) => pessoa?.[campo]).map((campo) => ({ campo, prog: pessoa[campo] }));
 
   /** Configuração salva (documento "checkin") com a biblioteca padrão por baixo. */

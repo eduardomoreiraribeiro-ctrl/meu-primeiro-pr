@@ -1,7 +1,7 @@
 // Edge Function "whatsapp-webhook" do CRM Nutri Dudu — ARQUIVO GERADO, não edite à mão.
 // Gerado por supabase/montar-funcoes.mjs a partir de js/*.js e supabase/fonte/*.js.
 // Para publicar: Supabase › Edge Functions › (nova função ou a existente) › cole este arquivo inteiro › Deploy.
-// Versão: 84c784
+// Versão: ce6fd5
 
 import Anthropic from 'npm:@anthropic-ai/sdk@0.133.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
@@ -1645,7 +1645,14 @@ NutriDudu.checkin = (function () {
   const CAMPOS_PROGRAMACAO = ['checkinProgramado', 'checkinProgramado2'];
   /** [{ campo, prog }] das programações que existem no cadastro (ativas ou não). */
   /** Falha de envio que ainda vale (some quando aquele check-in já saiu por outro caminho). */
-  const falhaAtual = (prog) => (prog?.tentativa && prog.tentativa.slot !== prog.ultimoSlot ? prog.tentativa : null);
+  // Só conta a falha do envio mais recente, ainda no prazo e que não saiu por outro caminho.
+  function falhaAtual(prog, agora = new Date()) {
+    const t = prog?.tentativa;
+    if (!t || t.slot === prog.ultimoSlot) return null;
+    const devido = ultimoEnvioDevido(prog, agora);
+    if (!devido || isoLocal(devido) !== t.slot) return null;
+    return agora - devido <= (Number(prog.prazoDias) || 3) * 864e5 ? t : null;
+  }
   const programacoes = (pessoa) => CAMPOS_PROGRAMACAO.filter((campo) => pessoa?.[campo]).map((campo) => ({ campo, prog: pessoa[campo] }));
 
   /** Configuração salva (documento "checkin") com a biblioteca padrão por baixo. */

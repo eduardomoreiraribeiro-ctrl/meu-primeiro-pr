@@ -102,16 +102,18 @@ NutriDudu.mensagensManuais = (function () {
       add({ chave: `pre:${c.id}`, tipo: 'pre', pessoa: pessoaPor[c.pessoaId], consulta: c, detalhe: `Primeira consulta ${utils.data(c.inicio).slice(0, 5)} às ${utils.hora(c.inicio)}`, precisaLink: true });
     });
 
-    // 3. Check-in programado que já deu a hora: fica na lista até ser enviado, enquanto o prazo de resposta valer.
+    // 3. Check-in programado: entra na lista desde o começo do dia (dá para mandar a qualquer hora)
+    //    e fica até ser enviado, enquanto o prazo de resposta valer. O e-mail continua saindo no horário programado.
     const C = NutriDudu.checkin;
     if (C && d.checkinCfg) {
       d.pessoas.forEach((p) => C.programacoes(p).forEach(({ campo, prog }) => {
         if (!prog?.ativo || prog.pausado || p.status === 'inativo') return;
-        const slot = C.ultimoEnvioDevido(prog, agora);
+        const fimDoDia = new Date(agora); fimDoDia.setHours(23, 59, 59, 999);
+        const slot = C.ultimoEnvioDevido(prog, fimDoDia);
         if (!slot || prog.ultimoSlot === C.isoLocal(slot) || agora - slot > (Number(prog.prazoDias) || 3) * DIA) return;
         const q = d.checkinCfg.questionarios.find((x) => x.id === prog.questionarioId && x.ativo !== false);
         if (!q) return;
-        add({ chave: `checkin:${p.id}:${campo}:${C.isoLocal(slot)}`, tipo: 'checkin', pessoa: p, questionario: q, slot, campo, detalhe: `${q.titulo} · programado ${utils.isoDia(slot) === utils.isoDia(agora) ? 'hoje' : `${NOMES_DIA[slot.getDay()]} (${utils.data(slot).slice(0, 5)})`} às ${utils.hora(slot)}${utils.isoDia(slot) < utils.isoDia(agora) ? ' · atrasado' : ''}`, precisaLink: true });
+        add({ chave: `checkin:${p.id}:${campo}:${C.isoLocal(slot)}`, tipo: 'checkin', pessoa: p, questionario: q, slot, campo, detalhe: `${q.titulo} · ${utils.isoDia(slot) === utils.isoDia(agora) ? 'de hoje' : `programado ${NOMES_DIA[slot.getDay()]} (${utils.data(slot).slice(0, 5)}) · atrasado`}`, precisaLink: true });
       }));
       // 3b. Check-in que já saiu por e-mail: manda o mesmo link pelo WhatsApp (enquanto o prazo de resposta valer).
       (d.checkins || []).filter((ck) => ck.canal === 'email' && !ck.whatsEm && !ck.respondidoEm && !ck.cancelado && ck.codigo && (ck.prazo ? new Date(ck.prazo) > agora : agora - new Date(ck.enviadoEm) < 3 * DIA))
