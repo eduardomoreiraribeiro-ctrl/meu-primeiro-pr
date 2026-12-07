@@ -1,5 +1,5 @@
 // Envio automático padrão de check-in: todo cliente ativo que nunca teve envio programado
-// ganha o padrão (definido em Check-ins), começando no dia seguinte. Quem teve o envio
+// ganha o padrão (definido em Check-ins), já valendo a partir de hoje. Quem teve o envio
 // desligado de propósito não volta. Roda junto com as atualizações automáticas do sistema.
 window.NutriDudu = window.NutriDudu || {};
 
@@ -20,12 +20,15 @@ NutriDudu.checkinPadrao = (function () {
     const cfg = C.configuracao(doc || {});
     const q = cfg.questionarios.find((x) => x.id === pad.questionarioId && x.ativo !== false);
     if (!q) return 0;
+    const hoje = utils.isoDia(new Date());
+    // Quem ganhou o padrão para começar amanhã (regra antiga) e ainda não recebeu nada passa a valer hoje.
+    const adiados = await store.list('pessoas', (p) => p.checkinProgramado?.padrao && p.checkinProgramado.ativo && !p.checkinProgramado.ultimoSlot && String(p.checkinProgramado.inicio || '') > hoje);
+    for (const p of adiados) await store.update('pessoas', p.id, { checkinProgramado: { ...p.checkinProgramado, inicio: hoje } }, { silencioso: true });
     const novos = await store.list('pessoas', (p) => p.status === 'ativo' && !C.programacoes(p).length);
-    if (!novos.length) return 0;
-    const amanha = new Date(); amanha.setDate(amanha.getDate() + 1);
+    if (!novos.length) return adiados.length;
     const prog = {
       ativo: true, pausado: false, questionarioId: pad.questionarioId, modo: pad.modo, dias: pad.dias, intervaloDias: pad.intervaloDias || 7,
-      hora: pad.hora, prazoDias: pad.prazoDias, inicio: utils.isoDia(amanha), ultimoSlot: null, padrao: true,
+      hora: pad.hora, prazoDias: pad.prazoDias, inicio: hoje, ultimoSlot: null, padrao: true,
     };
     for (const p of novos) {
       await store.update('pessoas', p.id, { checkinProgramado: prog }, { silencioso: true });
@@ -34,7 +37,7 @@ NutriDudu.checkinPadrao = (function () {
         descricao: `Envio automático de check-in ligado pelo padrão: ${q.titulo} · ${C.descreverProgramacao(prog)}.`,
       }, { silencioso: true });
     }
-    return novos.length;
+    return novos.length + adiados.length;
   }
 
   /** Aplica o padrão a quem ainda não tem envio (no máximo a cada 5 minutos). */

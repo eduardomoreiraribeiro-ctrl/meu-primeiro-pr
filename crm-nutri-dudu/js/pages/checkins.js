@@ -67,7 +67,7 @@ NutriDudu.pages.checkins = (function () {
         const semEnvio = Object.values(pessoaPor).filter((p) => p.status === 'ativo' && !C().programacoes(p).length).length;
         return `<section class="card ck-padrao"><div class="secao-cabecalho"><div>
           <h2 class="card-title">🔁 Envio automático para todos os clientes</h2>
-          <p class="muted small">${pad.ativo ? `Todo cliente ativo entra sozinho: <strong>${esc(qPad?.titulo || 'questionário removido')}</strong> · ${esc(C().descreverProgramacao(pad))}. Começa no dia seguinte. Quem você desligar na ficha não volta.` : 'Desligado: clientes novos não ganham envio automático.'}${semEnvio ? ` · <strong>${semEnvio}</strong> cliente(s) ativo(s) ainda sem envio.` : ''}</p></div>
+          <p class="muted small">${pad.ativo ? `Todo cliente ativo entra sozinho: <strong>${esc(qPad?.titulo || 'questionário removido')}</strong> · ${esc(C().descreverProgramacao(pad))}. Já vale a partir de hoje. Quem você desligar na ficha não volta.` : 'Desligado: clientes novos não ganham envio automático.'}${semEnvio ? ` · <strong>${semEnvio}</strong> cliente(s) ativo(s) ainda sem envio.` : ''}</p></div>
           <span class="acoes-linha sem-margem"><button type="button" class="btn btn-pequeno" data-padrao-editar>Editar padrão</button></span></div></section>`;
       })()}
       ${programados.length ? `<section class="card"><h2 class="card-title">⏱️ Envios automáticos (${programados.length})</h2>
