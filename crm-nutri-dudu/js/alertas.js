@@ -23,8 +23,11 @@ NutriDudu.alertas = (function () {
    * Devolve { de, para, data, seguidas } ou null.
    */
   function quedaCheckin(checkins = [], agora = new Date()) {
-    const s = checkins.filter((c) => c.respondidoEm && !c.cancelado && Number.isFinite(Number(c.score)) && c.score !== null)
+    const todos = checkins.filter((c) => c.respondidoEm && !c.cancelado && Number.isFinite(Number(c.score)) && c.score !== null)
       .sort((a, b) => String(a.respondidoEm).localeCompare(String(b.respondidoEm)));
+    // Compara só com check-ins do mesmo questionário (o do fim de semana tem outra régua que o da semana).
+    const qUlt = todos[todos.length - 1]?.questionarioId;
+    const s = qUlt ? todos.filter((c) => c.questionarioId === qUlt) : todos;
     if (s.length < 2) return null;
     const n = s.length;
     const ult = s[n - 1];

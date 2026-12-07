@@ -1,7 +1,7 @@
 // Edge Function "whatsapp-automacoes" do CRM Nutri Dudu — ARQUIVO GERADO, não edite à mão.
 // Gerado por supabase/montar-funcoes.mjs a partir de js/*.js e supabase/fonte/*.js.
 // Para publicar: Supabase › Edge Functions › (nova função ou a existente) › cole este arquivo inteiro › Deploy.
-// Versão: 5b8a43
+// Versão: e6419a
 
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
 
@@ -656,8 +656,11 @@ NutriDudu.alertas = (function () {
    * Devolve { de, para, data, seguidas } ou null.
    */
   function quedaCheckin(checkins = [], agora = new Date()) {
-    const s = checkins.filter((c) => c.respondidoEm && !c.cancelado && Number.isFinite(Number(c.score)) && c.score !== null)
+    const todos = checkins.filter((c) => c.respondidoEm && !c.cancelado && Number.isFinite(Number(c.score)) && c.score !== null)
       .sort((a, b) => String(a.respondidoEm).localeCompare(String(b.respondidoEm)));
+    // Compara só com check-ins do mesmo questionário (o do fim de semana tem outra régua que o da semana).
+    const qUlt = todos[todos.length - 1]?.questionarioId;
+    const s = qUlt ? todos.filter((c) => c.questionarioId === qUlt) : todos;
     if (s.length < 2) return null;
     const n = s.length;
     const ult = s[n - 1];
@@ -1567,6 +1570,46 @@ NutriDudu.checkin = (function () {
     { id: 'q_evolucao', categoria: 'bemestar', icone: '🪞', sigla: 'EVO', titulo: 'Percepção corporal', texto: 'Você consegue notar evolução no corpo em direção ao seu objetivo?', tipo: 'carinhas', rotulos: ['Bastante evolução', 'Consigo notar evolução', 'Não noto evolução', 'Talvez esteja regredindo', 'Estou regredindo'] },
     { id: 'q_humor', categoria: 'bemestar', icone: '💚', sigla: 'HUM', titulo: 'Humor e ansiedade', texto: 'Como você se sentiu emocionalmente nos últimos dias?', tipo: 'carinhas', explicacao: { ativo: true, texto: 'Quer me contar um pouco? Só eu vejo.' } },
     { id: 'q_recado', categoria: 'bemestar', icone: '💬', sigla: 'REC', titulo: 'Recado pro nutri', texto: 'Quer me contar mais alguma coisa? Dúvida, conquista, dificuldade…', tipo: 'texto' },
+    // ---- Check-in do fim de semana (segunda): tudo dia a dia, sexta, sábado e domingo (pedido do Eduardo).
+    ...['sexta', 'sábado', 'domingo'].map((dia) => ({
+      id: `q_fds_alim_${{ sexta: 'sex', 'sábado': 'sab', domingo: 'dom' }[dia]}`, categoria: 'alimentacao', icone: '🍽️', sigla: `AL${dia[0].toUpperCase()}${dia === 'sábado' ? 'A' : dia === 'sexta' ? 'X' : 'O'}`.slice(0, 5),
+      titulo: `Alimentação no ${dia === 'sexta' ? 'sexta' : dia}`.replace('no sexta', 'na sexta'), texto: `Como foi a sua alimentação ${dia === 'sexta' ? 'na sexta-feira' : `no ${dia}`}?`, tipo: 'carinhas',
+      explicacao: { ativo: true, texto: 'O que aconteceu nesse dia?' },
+    })),
+    ...['sexta', 'sábado', 'domingo'].map((dia) => ({
+      id: `q_fds_livres_${{ sexta: 'sex', 'sábado': 'sab', domingo: 'dom' }[dia]}`, categoria: 'alimentacao', icone: '🍔', sigla: `LV${dia === 'sexta' ? 'SX' : dia === 'sábado' ? 'SA' : 'DO'}`,
+      titulo: `Refeições livres ${dia === 'sexta' ? 'na sexta' : `no ${dia}`}`, texto: `Quantas refeições livres (fora do plano) você fez ${dia === 'sexta' ? 'na sexta-feira' : `no ${dia}`}?`,
+      tipo: 'escala', min: 0, max: 3, rotuloMin: 'Nenhuma', rotuloMax: '3 ou mais', inverter: true,
+      explicacao: { ativo: true, texto: 'O que você comeu e mais ou menos quanto?' },
+    })),
+    { id: 'q_fds_alcool', categoria: 'alimentacao', icone: '🍺', sigla: 'ALC', titulo: 'Bebida alcoólica (dias)', texto: 'Em quais dias você tomou bebida alcoólica?', tipo: 'opcoes', opcoes: [
+      { texto: 'Não bebi', nota: 2 },
+      { texto: 'Só sexta', nota: 0 }, { texto: 'Só sábado', nota: 0 }, { texto: 'Só domingo', nota: 0 },
+      { texto: 'Sexta e sábado', nota: -1 }, { texto: 'Sábado e domingo', nota: -1 }, { texto: 'Sexta e domingo', nota: -1 },
+      { texto: 'Sexta, sábado e domingo', nota: -2 },
+    ] },
+    { id: 'q_fds_doses', categoria: 'alimentacao', icone: '🥂', sigla: 'DOS', titulo: 'Doses no fim de semana', texto: 'Somando o fim de semana, quantas doses (latas, taças ou copos) você bebeu? Se não bebeu, marque 0.', tipo: 'escala', min: 0, max: 10, rotuloMin: 'Nenhuma', rotuloMax: '10 ou mais', inverter: true },
+    { id: 'q_fds_forca', categoria: 'treino', icone: '🏋️', sigla: 'FFS', titulo: 'Treino de força (dias)', texto: 'Em quais dias você fez treino de força? (musculação, crossfit, hyrox, funcional…)', tipo: 'opcoes', opcoes: [
+      { texto: 'Sexta, sábado e domingo', nota: 2 },
+      { texto: 'Sexta e sábado', nota: 2 }, { texto: 'Sábado e domingo', nota: 2 }, { texto: 'Sexta e domingo', nota: 2 },
+      { texto: 'Só sexta', nota: 1 }, { texto: 'Só sábado', nota: 1 }, { texto: 'Só domingo', nota: 1 },
+      { texto: 'Nenhum: era descanso, como combinado', nota: 0 },
+      { texto: 'Nenhum: não consegui treinar', nota: -2 },
+    ], explicacao: { ativo: true, texto: 'O que atrapalhou o treino?' } },
+    { id: 'q_fds_cardio', categoria: 'treino', icone: '🏃', sigla: 'CFS', titulo: 'Cardio e esportes (dias)', texto: 'Em quais dias você fez cardio ou esporte? (corrida, bike, caminhada, futebol, futevôlei, beach tennis…)', tipo: 'opcoes', opcoes: [
+      { texto: 'Sexta, sábado e domingo', nota: 2 },
+      { texto: 'Sexta e sábado', nota: 2 }, { texto: 'Sábado e domingo', nota: 2 }, { texto: 'Sexta e domingo', nota: 2 },
+      { texto: 'Só sexta', nota: 1 }, { texto: 'Só sábado', nota: 1 }, { texto: 'Só domingo', nota: 1 },
+      { texto: 'Nenhum: era descanso, como combinado', nota: 0 },
+      { texto: 'Nenhum: não consegui', nota: -2 },
+    ] },
+    { id: 'q_fds_agua', categoria: 'alimentacao', icone: '💧', sigla: 'AFS', titulo: 'Água no fim de semana', texto: 'Como foi a sua ingestão de água no fim de semana?', tipo: 'opcoes', opcoes: [
+      { texto: 'Bebi a quantidade do plano', nota: 2 },
+      { texto: 'Um pouco menos que o plano', nota: 0 },
+      { texto: 'Bem menos que o plano', nota: -2 },
+    ] },
+    { id: 'q_fds_sono', categoria: 'sono', icone: '😴', sigla: 'SFS', titulo: 'Sono no fim de semana', texto: 'Como foi o seu sono no fim de semana?', tipo: 'carinhas', explicacao: { ativo: true, texto: 'O que atrapalhou o sono?' } },
+    { id: 'q_fds_energia', categoria: 'sono', icone: '⚡', sigla: 'ENS', titulo: 'Energia para a semana', texto: 'Com que energia você começa esta semana?', tipo: 'carinhas', rotulos: ['Muita energia', 'Boa', 'Mais ou menos', 'Pouca energia', 'Sem energia nenhuma'] },
   ];
 
   const QUESTIONARIOS_PADRAO = [
@@ -1584,9 +1627,23 @@ NutriDudu.checkin = (function () {
         ['q_horas_sono', 2], ['q_disposicao', 4], ['q_agua', 4], ['q_digestao', 3], ['q_recado', 1],
       ].map(([perguntaId, peso]) => ({ perguntaId, peso, ativo: true })),
     },
+    {
+      id: 'qs_fimdesemana', titulo: 'Check-in do fim de semana', descricao: 'Para a segunda-feira: como foram a sexta, o sábado e o domingo, dia a dia.',
+      itens: [
+        ['q_fds_alim_sex', 4], ['q_fds_alim_sab', 4], ['q_fds_alim_dom', 4],
+        ['q_fds_livres_sex', 3], ['q_fds_livres_sab', 3], ['q_fds_livres_dom', 3],
+        ['q_fds_alcool', 3], ['q_fds_doses', 2], ['q_fds_forca', 3], ['q_fds_cardio', 3],
+        ['q_fds_agua', 2], ['q_fds_sono', 2], ['q_fds_energia', 3], ['q_recado', 1],
+      ].map(([perguntaId, peso]) => ({ perguntaId, peso, ativo: true })),
+    },
   ];
 
   const PADRAO = { perguntas: BIBLIOTECA, questionarios: QUESTIONARIOS_PADRAO, prazoDias: 3 };
+
+  // Cada paciente pode ter até dois envios automáticos (ex.: fim de semana na segunda e semana na quinta).
+  const CAMPOS_PROGRAMACAO = ['checkinProgramado', 'checkinProgramado2'];
+  /** [{ campo, prog }] das programações que existem no cadastro (ativas ou não). */
+  const programacoes = (pessoa) => CAMPOS_PROGRAMACAO.filter((campo) => pessoa?.[campo]).map((campo) => ({ campo, prog: pessoa[campo] }));
 
   /** Configuração salva (documento "checkin") com a biblioteca padrão por baixo. */
   function configuracao(doc = {}) {
@@ -1851,7 +1908,7 @@ NutriDudu.checkin = (function () {
   return {
     FREQUENCIAS, proximosEnvios, ultimoEnvioDevido, descreverProgramacao, isoLocal, diaComHora,
     TIPOS, CARINHAS, CATEGORIAS, BIBLIOTECA, QUESTIONARIOS_PADRAO, PESO_PADRAO, EMOJI_FAIXA, ROTULO_FAIXA,
-    configuracao, carinhasDe, nota, rotuloResposta, quantidade, pedeExplicacao, metaDe, pesoDe, textoResposta, faixa, score, corScore, montarPerguntas, validarRespostas, situacao,
+    CAMPOS_PROGRAMACAO, programacoes, configuracao, carinhasDe, nota, rotuloResposta, quantidade, pedeExplicacao, metaDe, pesoDe, textoResposta, faixa, score, corScore, montarPerguntas, validarRespostas, situacao,
   };
 })();
 
@@ -2091,7 +2148,12 @@ NutriDudu.areaPaciente = (function () {
     // Check-ins respondidos, do mais antigo pro mais novo.
     const C = NutriDudu.checkin;
     const todos = d.checkins || [];
-    const respondidos = todos.filter((c) => c.respondidoEm).sort((a, b) => String(a.respondidoEm).localeCompare(String(b.respondidoEm)));
+    const todosRespondidos = todos.filter((c) => c.respondidoEm).sort((a, b) => String(a.respondidoEm).localeCompare(String(b.respondidoEm)));
+    // Gráfico com um questionário só (o mais respondido), para as notas serem comparáveis entre si.
+    const contagem = {};
+    todosRespondidos.forEach((c) => { const k = c.questionarioId || '_'; contagem[k] = (contagem[k] || 0) + 1; });
+    const principal = Object.entries(contagem).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const respondidos = principal ? todosRespondidos.filter((c) => (c.questionarioId || '_') === principal) : todosRespondidos;
     const checkins = respondidos.map((c) => ({ data: c.respondidoEm, titulo: c.titulo || 'Check-in', score: num(c.score) }));
     let ultimoCheckin = null;
     const ult = respondidos[respondidos.length - 1];
@@ -4325,8 +4387,7 @@ const NutriDuduAutomacoes = (() => {
         const NOMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
         const prazoTexto = (iso) => { const d = relogio.paraLocal(iso); return `${NOMES[d.getDay()]} (${utils.data(d).slice(0, 5)})`; };
         if (base && cfg.ativas.checkinDisponivel) {
-          for (const pessoa of pessoas) {
-            const prog = pessoa.checkinProgramado;
+          for (const pessoa of pessoas) for (const { campo, prog } of CK.programacoes(pessoa)) {
             if (!prog?.ativo || prog.pausado || pessoa.status === 'inativo') continue;
             const slot = CK.ultimoEnvioDevido(prog, agoraLocal);
             if (!slot) continue;
@@ -4350,14 +4411,14 @@ const NutriDuduAutomacoes = (() => {
               const link = `${base}/c/${codigo}`;
               const r = await enviar({ cfg, automacao: 'checkinDisponivel', pessoa, dados, conversas, valores: [primeiroNome(pessoa.nome), q.titulo.toLowerCase(), link, prazoTexto(prazo)] });
               const atual = await repo.pega('pessoas', pessoa.id);
-              const progAtual = { ...(atual.checkinProgramado || prog) };
+              const progAtual = { ...(atual[campo] || prog) };
               if (r.ok) { progAtual.ultimoSlot = chaveSlot; delete progAtual.tentativa; }
               else {
                 progAtual.tentativa = { slot: chaveSlot, em: agoraIso(), erro: r.motivo };
                 const ck = await repo.pega('checkins', id);
                 if (ck) await repo.grava('checkins', { ...ck, cancelado: true, canceladoEm: agoraIso(), motivoCancelamento: 'falha no envio' });
               }
-              await repo.grava('pessoas', { ...atual, checkinProgramado: progAtual, atualizadoEm: agoraIso() });
+              await repo.grava('pessoas', { ...atual, [campo]: progAtual, atualizadoEm: agoraIso() });
               return r;
             }, q.titulo);
           }
@@ -4569,9 +4630,8 @@ const NutriDuduAutomacoes = (() => {
         const prazoTexto = (iso) => { const d = relogio.paraLocal(iso); return `${NOMES[d.getDay()]} (${utils.data(d).slice(0, 5)})`; };
         // Com o WhatsApp oficial ligado, quem cria o check-in programado é o envio do WhatsApp.
         if (ativas.checkin && cfg.whatsappOficial === false) {
-          for (const pessoa of pessoas) {
+          for (const pessoa of pessoas) for (const { campo, prog } of CK.programacoes(pessoa)) {
             if (!pode()) break;
-            const prog = pessoa.checkinProgramado;
             if (!prog?.ativo || prog.pausado || pessoa.status === 'inativo') continue;
             const para = emailDe(pessoa);
             if (!para) continue;
@@ -4594,7 +4654,7 @@ const NutriDuduAutomacoes = (() => {
             registrar('checkin', pessoa, r, q.titulo);
             const atual = await repo.pega('pessoas', pessoa.id);
             if (r.ok) {
-              await repo.grava('pessoas', { ...atual, checkinProgramado: { ...(atual.checkinProgramado || prog), ultimoSlot: chaveSlot }, atualizadoEm: agoraIso() });
+              await repo.grava('pessoas', { ...atual, [campo]: { ...(atual[campo] || prog), ultimoSlot: chaveSlot }, atualizadoEm: agoraIso() });
             } else {
               const ck = await repo.pega('checkins', id);
               if (ck) await repo.grava('checkins', { ...ck, cancelado: true, canceladoEm: agoraIso(), motivoCancelamento: 'falha no envio do e-mail' });

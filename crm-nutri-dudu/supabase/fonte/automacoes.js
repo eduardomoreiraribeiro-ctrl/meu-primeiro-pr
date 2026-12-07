@@ -482,8 +482,7 @@ const NutriDuduAutomacoes = (() => {
         const NOMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
         const prazoTexto = (iso) => { const d = relogio.paraLocal(iso); return `${NOMES[d.getDay()]} (${utils.data(d).slice(0, 5)})`; };
         if (base && cfg.ativas.checkinDisponivel) {
-          for (const pessoa of pessoas) {
-            const prog = pessoa.checkinProgramado;
+          for (const pessoa of pessoas) for (const { campo, prog } of CK.programacoes(pessoa)) {
             if (!prog?.ativo || prog.pausado || pessoa.status === 'inativo') continue;
             const slot = CK.ultimoEnvioDevido(prog, agoraLocal);
             if (!slot) continue;
@@ -507,14 +506,14 @@ const NutriDuduAutomacoes = (() => {
               const link = `${base}/c/${codigo}`;
               const r = await enviar({ cfg, automacao: 'checkinDisponivel', pessoa, dados, conversas, valores: [primeiroNome(pessoa.nome), q.titulo.toLowerCase(), link, prazoTexto(prazo)] });
               const atual = await repo.pega('pessoas', pessoa.id);
-              const progAtual = { ...(atual.checkinProgramado || prog) };
+              const progAtual = { ...(atual[campo] || prog) };
               if (r.ok) { progAtual.ultimoSlot = chaveSlot; delete progAtual.tentativa; }
               else {
                 progAtual.tentativa = { slot: chaveSlot, em: agoraIso(), erro: r.motivo };
                 const ck = await repo.pega('checkins', id);
                 if (ck) await repo.grava('checkins', { ...ck, cancelado: true, canceladoEm: agoraIso(), motivoCancelamento: 'falha no envio' });
               }
-              await repo.grava('pessoas', { ...atual, checkinProgramado: progAtual, atualizadoEm: agoraIso() });
+              await repo.grava('pessoas', { ...atual, [campo]: progAtual, atualizadoEm: agoraIso() });
               return r;
             }, q.titulo);
           }
@@ -726,9 +725,8 @@ const NutriDuduAutomacoes = (() => {
         const prazoTexto = (iso) => { const d = relogio.paraLocal(iso); return `${NOMES[d.getDay()]} (${utils.data(d).slice(0, 5)})`; };
         // Com o WhatsApp oficial ligado, quem cria o check-in programado é o envio do WhatsApp.
         if (ativas.checkin && cfg.whatsappOficial === false) {
-          for (const pessoa of pessoas) {
+          for (const pessoa of pessoas) for (const { campo, prog } of CK.programacoes(pessoa)) {
             if (!pode()) break;
-            const prog = pessoa.checkinProgramado;
             if (!prog?.ativo || prog.pausado || pessoa.status === 'inativo') continue;
             const para = emailDe(pessoa);
             if (!para) continue;
@@ -751,7 +749,7 @@ const NutriDuduAutomacoes = (() => {
             registrar('checkin', pessoa, r, q.titulo);
             const atual = await repo.pega('pessoas', pessoa.id);
             if (r.ok) {
-              await repo.grava('pessoas', { ...atual, checkinProgramado: { ...(atual.checkinProgramado || prog), ultimoSlot: chaveSlot }, atualizadoEm: agoraIso() });
+              await repo.grava('pessoas', { ...atual, [campo]: { ...(atual[campo] || prog), ultimoSlot: chaveSlot }, atualizadoEm: agoraIso() });
             } else {
               const ck = await repo.pega('checkins', id);
               if (ck) await repo.grava('checkins', { ...ck, cancelado: true, canceladoEm: agoraIso(), motivoCancelamento: 'falha no envio do e-mail' });

@@ -66,7 +66,12 @@ NutriDudu.areaPaciente = (function () {
     // Check-ins respondidos, do mais antigo pro mais novo.
     const C = NutriDudu.checkin;
     const todos = d.checkins || [];
-    const respondidos = todos.filter((c) => c.respondidoEm).sort((a, b) => String(a.respondidoEm).localeCompare(String(b.respondidoEm)));
+    const todosRespondidos = todos.filter((c) => c.respondidoEm).sort((a, b) => String(a.respondidoEm).localeCompare(String(b.respondidoEm)));
+    // Gráfico com um questionário só (o mais respondido), para as notas serem comparáveis entre si.
+    const contagem = {};
+    todosRespondidos.forEach((c) => { const k = c.questionarioId || '_'; contagem[k] = (contagem[k] || 0) + 1; });
+    const principal = Object.entries(contagem).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const respondidos = principal ? todosRespondidos.filter((c) => (c.questionarioId || '_') === principal) : todosRespondidos;
     const checkins = respondidos.map((c) => ({ data: c.respondidoEm, titulo: c.titulo || 'Check-in', score: num(c.score) }));
     let ultimoCheckin = null;
     const ult = respondidos[respondidos.length - 1];

@@ -89,16 +89,25 @@ NutriDudu.checkinFicha = (function () {
     });
   }
 
+  const filtroQuestionario = {}; // por paciente, só nesta sessão
+
   // ---------------- Envio automático programado ----------------
   const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
   function blocoProgramacao(c, cfg) {
-    const { ui } = NutriDudu;
-    const prog = c.pessoa.checkinProgramado;
-    if (!prog?.ativo) {
-      return `<div class="ck-prog ck-prog-vazio"><span>⏱️ <strong>Envio automático:</strong> desligado. O check-in sai sozinho pelo WhatsApp da clínica no dia e horário que você escolher.</span>
-        <button type="button" class="btn btn-pequeno" data-ck-programar>Programar envio automático</button></div>`;
+    const ativos = C().programacoes(c.pessoa).filter((x) => x.prog.ativo);
+    if (!ativos.length) {
+      return `<div class="ck-prog ck-prog-vazio"><span>⏱️ <strong>Envio automático:</strong> desligado. No dia e horário que você escolher, o check-in entra em Mensagens do dia (e vai por e-mail, se estiver ligado).</span>
+        <button type="button" class="btn btn-pequeno" data-ck-programar data-campo="checkinProgramado">Programar envio automático</button></div>`;
     }
+    const livre = C().CAMPOS_PROGRAMACAO.find((campo) => !ativos.some((x) => x.campo === campo));
+    return ativos.map(({ campo, prog }) => umaProgramacao(campo, prog, cfg)).join('')
+      + (livre ? `<div class="ck-prog ck-prog-vazio"><span>➕ <strong>Segundo envio:</strong> outro questionário em outro dia (ex.: fim de semana na segunda e semana na quinta).</span>
+        <button type="button" class="btn btn-pequeno" data-ck-programar data-campo="${livre}">Adicionar segundo envio</button></div>` : '');
+  }
+
+  function umaProgramacao(campo, prog, cfg) {
+    const { ui } = NutriDudu;
     const q = cfg?.questionarios.find((x) => x.id === prog.questionarioId);
     const proximos = prog.pausado ? [] : C().proximosEnvios(prog, new Date(), 3);
     const erro = prog.tentativa?.erro;
@@ -107,17 +116,23 @@ NutriDudu.checkinFicha = (function () {
         ${prog.pausado ? ui.badge('Pausado', 'alerta') : ui.badge('Ativo', 'sucesso')}</span>
         ${proximos.length ? `<span class="muted small bloco">Próximos: ${proximos.map((d) => `${DIAS[d.getDay()]} ${U().data(d).slice(0, 5)}`).join(' · ')}</span>` : ''}
         ${erro ? `<span class="texto-perigo small bloco">Último envio falhou: ${esc(erro)}</span>` : ''}</div>
-      <span class="acoes-linha sem-margem"><button type="button" class="btn btn-pequeno" data-ck-programar>Editar</button>
-        <button type="button" class="btn btn-pequeno" data-ck-pausar>${prog.pausado ? 'Retomar' : 'Pausar'}</button>
-        <button type="button" class="btn btn-pequeno btn-texto-perigo" data-ck-parar>Desligar</button></span></div>`;
+      <span class="acoes-linha sem-margem"><button type="button" class="btn btn-pequeno" data-ck-programar data-campo="${campo}">Editar</button>
+        <button type="button" class="btn btn-pequeno" data-ck-pausar data-campo="${campo}">${prog.pausado ? 'Retomar' : 'Pausar'}</button>
+        <button type="button" class="btn btn-pequeno btn-texto-perigo" data-ck-parar data-campo="${campo}">Desligar</button></span></div>`;
   }
 
-  async function programar(pessoa) {
+  async function programar(pessoa, campo = 'checkinProgramado') {
     const { store, modal, form: f, permissoes, ui } = NutriDudu;
     if (!permissoes.exigir('verClinico')) return;
     const cfg = C().configuracao((await store.get('configuracoes', 'checkin')) || {});
     const ativos = cfg.questionarios.filter((q) => q.ativo !== false);
-    const atual = pessoa.checkinProgramado || {};
+    const outro = C().programacoes(pessoa).find((x) => x.campo !== campo && x.prog.ativo)?.prog || null;
+    // Sugestão para um envio novo: com o semanal já programado, o do fim de semana na segunda (prazo 1 dia);
+    // sem nenhum, o semanal na quinta (dá tempo de ajustar antes do fim de semana).
+    const sugestao = outro
+      ? (outro.questionarioId === 'qs_fimdesemana' ? { questionarioId: 'qs_semanal', dias: [4], prazoDias: 2 } : { questionarioId: 'qs_fimdesemana', dias: [1], prazoDias: 1 })
+      : { questionarioId: 'qs_semanal', dias: [4], prazoDias: 2 };
+    const atual = pessoa[campo]?.ativo ? pessoa[campo] : { ...(pessoa[campo] || {}), ...sugestao, modo: 'dias' };
     const hoje = U().isoDia(new Date());
     const dialog = modal.formulario({
       titulo: `Envio automático para ${pessoa.nome.split(' ')[0]}`,
@@ -144,6 +159,7 @@ NutriDudu.checkinFicha = (function () {
       validar: (d) => {
         if (!d.questionarioId) return { _geral: 'Crie um questionário primeiro.' };
         if (d.modo === 'dias' && !d.dias.length) return { _geral: 'Escolha pelo menos um dia da semana.' };
+        if (outro && outro.modo !== 'intervalo' && d.modo === 'dias' && d.dias.some((x) => (outro.dias || []).includes(x))) return { _geral: 'O outro envio automático já usa esse dia. Escolha outro dia, para o paciente não receber dois check-ins juntos.' };
         if (!/^\d{2}:\d{2}$/.test(d.hora)) return { hora: 'Informe o horário.' };
         if (d.modo === 'dias' && d.dias.length > 1) {
           const ord = [...d.dias].sort((a, b) => a - b);
@@ -153,11 +169,11 @@ NutriDudu.checkinFicha = (function () {
         return {};
       },
       salvar: async (d) => {
-        const prog = { ...d, ativo: true, pausado: false, ultimoSlot: atual.ultimoSlot || null };
+        const prog = { ...d, ativo: true, pausado: false, ultimoSlot: pessoa[campo]?.ultimoSlot || null };
         // Não manda na hora um envio "atrasado" de hoje que já passou: começa no próximo.
         const devido = C().ultimoEnvioDevido(prog, new Date());
-        if (devido && !atual.ativo) prog.ultimoSlot = C().isoLocal(devido);
-        await store.update('pessoas', pessoa.id, { checkinProgramado: prog });
+        if (devido && !pessoa[campo]?.ativo) prog.ultimoSlot = C().isoLocal(devido);
+        await store.update('pessoas', pessoa.id, { [campo]: prog });
         await store.create('interacoes', {
           pessoaId: pessoa.id, dataHora: new Date().toISOString(), tipo: 'nota', autor: permissoes.atual(), automatico: true,
           descricao: `Envio automático de check-in programado: ${C().descreverProgramacao(prog)}.`,
@@ -211,7 +227,11 @@ NutriDudu.checkinFicha = (function () {
   function aba(c) {
     const { ui } = NutriDudu;
     const cfgProg = c.checkinCfg;
-    const lista = c.checkins || [];
+    const todosCk = c.checkins || [];
+    // Filtro por questionário (ex.: semanal × fim de semana): as notas de cada um têm régua própria.
+    const qsVistos = [...new Map(todosCk.filter((x) => x.questionarioId).map((x) => [x.questionarioId, x.titulo || x.questionarioId])).entries()];
+    const filtro = qsVistos.some(([id]) => id === filtroQuestionario[c.pessoa.id]) ? filtroQuestionario[c.pessoa.id] : '';
+    const lista = filtro ? todosCk.filter((x) => x.questionarioId === filtro) : todosCk;
     const agora = new Date();
     const respondidos = lista.filter((x) => x.respondidoEm).sort((a, b) => b.respondidoEm.localeCompare(a.respondidoEm));
     const abertos = lista.filter((x) => !x.respondidoEm && !x.cancelado).sort((a, b) => b.enviadoEm.localeCompare(a.enviadoEm));
@@ -246,6 +266,9 @@ NutriDudu.checkinFicha = (function () {
           <button type="button" class="btn btn-primary btn-pequeno" data-ck-enviar>+ Enviar check-in</button>
         </div>
         ${blocoProgramacao(c, cfgProg)}
+        ${qsVistos.length > 1 ? `<div class="ck-filtro-q"><label class="small" for="ck_filtro_q">Questionário:</label>
+          <select id="ck_filtro_q" data-ck-filtro-q><option value="">Todos</option>${qsVistos.map(([id, t]) => `<option value="${esc(id)}"${id === filtro ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+          ${filtro ? '' : '<span class="muted small">Dica: escolha um questionário para comparar as notas na mesma régua.</span>'}</div>` : ''}
         <div class="ck-kpis">
           <div><span class="muted small">Última nota</span><strong class="${ult ? corScore(ult.score) : ''}">${ult?.score ?? '—'}${ult?.score != null ? '%' : ''}</strong></div>
           <div><span class="muted small">Média (últimos 4)</span><strong>${mediaScore ?? '—'}${mediaScore !== null ? '%' : ''}</strong></div>
@@ -348,18 +371,20 @@ NutriDudu.checkinFicha = (function () {
     const lista = c.checkins || [];
     const achar = (id) => lista.find((x) => x.id === id);
     raiz.querySelector('[data-ck-enviar]')?.addEventListener('click', () => enviar(c.pessoa));
-    raiz.querySelector('[data-ck-programar]')?.addEventListener('click', () => programar(c.pessoa));
-    raiz.querySelector('[data-ck-pausar]')?.addEventListener('click', async () => {
-      const prog = c.pessoa.checkinProgramado;
-      await store.update('pessoas', c.pessoa.id, { checkinProgramado: { ...prog, pausado: !prog.pausado } });
+    raiz.querySelector('[data-ck-filtro-q]')?.addEventListener('change', (e) => { filtroQuestionario[c.pessoa.id] = e.target.value; NutriDudu.recarregarPagina(); });
+    raiz.querySelectorAll('[data-ck-programar]').forEach((b) => b.addEventListener('click', () => programar(c.pessoa, b.dataset.campo)));
+    raiz.querySelectorAll('[data-ck-pausar]').forEach((b) => b.addEventListener('click', async () => {
+      const campo = b.dataset.campo; const prog = c.pessoa[campo];
+      await store.update('pessoas', c.pessoa.id, { [campo]: { ...prog, pausado: !prog.pausado } });
       ui.toast(prog.pausado ? 'Envio automático retomado.' : 'Envio automático pausado.');
-    });
-    raiz.querySelector('[data-ck-parar]')?.addEventListener('click', async () => {
-      const ok = await modal.confirmar({ titulo: 'Desligar o envio automático?', mensagem: 'Os check-ins já enviados continuam valendo. Dá para programar de novo quando quiser.', textoConfirmar: 'Desligar', perigo: true });
+    }));
+    raiz.querySelectorAll('[data-ck-parar]').forEach((b) => b.addEventListener('click', async () => {
+      const campo = b.dataset.campo;
+      const ok = await modal.confirmar({ titulo: 'Desligar este envio automático?', mensagem: 'Os check-ins já enviados continuam valendo. Dá para programar de novo quando quiser.', textoConfirmar: 'Desligar', perigo: true });
       if (!ok) return;
-      await store.update('pessoas', c.pessoa.id, { checkinProgramado: { ...c.pessoa.checkinProgramado, ativo: false } });
+      await store.update('pessoas', c.pessoa.id, { [campo]: { ...c.pessoa[campo], ativo: false } });
       ui.toast('Envio automático desligado.');
-    });
+    }));
     raiz.querySelectorAll('[data-ck-ver]').forEach((b) => b.addEventListener('click', () => ver(achar(b.dataset.ckVer), () => NutriDudu.recarregarPagina())));
     raiz.querySelectorAll('[data-ck-grafico]').forEach((b) => b.addEventListener('click', () => grafico(b.dataset.ckGrafico, lista)));
     raiz.querySelectorAll('[data-ck-reenviar]').forEach((b) => b.addEventListener('click', async () => {

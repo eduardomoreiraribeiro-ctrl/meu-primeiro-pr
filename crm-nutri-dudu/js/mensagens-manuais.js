@@ -105,15 +105,14 @@ NutriDudu.mensagensManuais = (function () {
     // 3. Check-in programado que já deu a hora: fica na lista até ser enviado, enquanto o prazo de resposta valer.
     const C = NutriDudu.checkin;
     if (C && d.checkinCfg) {
-      d.pessoas.forEach((p) => {
-        const prog = p.checkinProgramado;
+      d.pessoas.forEach((p) => C.programacoes(p).forEach(({ campo, prog }) => {
         if (!prog?.ativo || prog.pausado || p.status === 'inativo') return;
         const slot = C.ultimoEnvioDevido(prog, agora);
         if (!slot || prog.ultimoSlot === C.isoLocal(slot) || agora - slot > (Number(prog.prazoDias) || 3) * DIA) return;
         const q = d.checkinCfg.questionarios.find((x) => x.id === prog.questionarioId && x.ativo !== false);
         if (!q) return;
-        add({ chave: `checkin:${p.id}:${C.isoLocal(slot)}`, tipo: 'checkin', pessoa: p, questionario: q, slot, detalhe: `${q.titulo} · programado ${utils.isoDia(slot) === utils.isoDia(agora) ? 'hoje' : `${NOMES_DIA[slot.getDay()]} (${utils.data(slot).slice(0, 5)})`} às ${utils.hora(slot)}${utils.isoDia(slot) < utils.isoDia(agora) ? ' · atrasado' : ''}`, precisaLink: true });
-      });
+        add({ chave: `checkin:${p.id}:${campo}:${C.isoLocal(slot)}`, tipo: 'checkin', pessoa: p, questionario: q, slot, campo, detalhe: `${q.titulo} · programado ${utils.isoDia(slot) === utils.isoDia(agora) ? 'hoje' : `${NOMES_DIA[slot.getDay()]} (${utils.data(slot).slice(0, 5)})`} às ${utils.hora(slot)}${utils.isoDia(slot) < utils.isoDia(agora) ? ' · atrasado' : ''}`, precisaLink: true });
+      }));
       // 3b. Check-in que já saiu por e-mail: manda o mesmo link pelo WhatsApp (enquanto o prazo de resposta valer).
       (d.checkins || []).filter((ck) => ck.canal === 'email' && !ck.whatsEm && !ck.respondidoEm && !ck.cancelado && ck.codigo && (ck.prazo ? new Date(ck.prazo) > agora : agora - new Date(ck.enviadoEm) < 3 * DIA))
         .forEach((ck) => {
@@ -191,7 +190,8 @@ NutriDudu.mensagensManuais = (function () {
       const ficha = NutriDudu.checkinFicha;
       const cfg = C.configuracao((await store.get('configuracoes', 'checkin')) || {});
       const p = (await store.get('pessoas', item.pessoa.id)) || item.pessoa;
-      const prog = p.checkinProgramado;
+      const campo = item.campo || 'checkinProgramado';
+      const prog = p[campo];
       const codigo = ficha.novoCodigo();
       // Prazo contado a partir do envio (se sair atrasado, o paciente não perde dias).
       const fim = new Date(Math.max(new Date(item.slot).getTime(), Date.now())); fim.setDate(fim.getDate() + (Number(prog.prazoDias) || 3)); fim.setHours(23, 59, 0, 0);
@@ -199,7 +199,7 @@ NutriDudu.mensagensManuais = (function () {
         pessoaId: p.id, questionarioId: item.questionario.id, titulo: item.questionario.titulo, perguntas: C.montarPerguntas(item.questionario, cfg.perguntas), codigo,
         enviadoEm: agoraIso, prazo: fim.toISOString(), enviadoPor: permissoes.atual(), manual: true, respostas: null, score: null,
       }, { id: await ficha.resumo(codigo) });
-      await store.update('pessoas', p.id, { checkinProgramado: { ...prog, ultimoSlot: C.isoLocal(item.slot) } });
+      await store.update('pessoas', p.id, { [campo]: { ...prog, ultimoSlot: C.isoLocal(item.slot) } });
       const prazo = `${NOMES_DIA[fim.getDay()]} (${utils.data(fim).slice(0, 5)})`;
       return texto('checkinDisponivel', [primeiroNome(p.nome), item.questionario.titulo.toLowerCase(), linkCheckin(codigo), prazo], p);
     }
@@ -286,7 +286,8 @@ NutriDudu.mensagensManuais = (function () {
           await marcarEnviado(item, { pulou: true });
         } else if (item.tipo === 'checkin') {
           const p = (await NutriDudu.store.get('pessoas', item.pessoa.id)) || item.pessoa;
-          await NutriDudu.store.update('pessoas', p.id, { checkinProgramado: { ...p.checkinProgramado, ultimoSlot: NutriDudu.checkin.isoLocal(item.slot) } });
+          const campo = item.campo || 'checkinProgramado';
+          await NutriDudu.store.update('pessoas', p.id, { [campo]: { ...p[campo], ultimoSlot: NutriDudu.checkin.isoLocal(item.slot) } });
         } else if (item.tipo === 'pre') {
           await NutriDudu.store.update('consultas', item.consulta.id, { manual: { ...(item.consulta.manual || {}), pre: new Date().toISOString() } });
         } else await marcarEnviado(item, { pulou: true });

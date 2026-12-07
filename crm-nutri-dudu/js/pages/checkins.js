@@ -22,10 +22,11 @@ NutriDudu.pages.checkins = (function () {
   }
 
   // ---------------- Respostas (todos os pacientes) ----------------
-  function abaEnvios(lista, pessoaPor) {
+  function abaEnvios(lista, pessoaPor, cfgQ) {
     const { ui, utils } = NutriDudu;
     const agora = new Date();
-    const programados = Object.values(pessoaPor).filter((p) => p.checkinProgramado?.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const programados = Object.values(pessoaPor).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+      .flatMap((p) => C().programacoes(p).filter((x) => x.prog.ativo).map((x) => ({ p, prog: x.prog, q: cfgQ.questionarios.find((q) => q.id === x.prog.questionarioId) })));
     const comSit = lista.filter((x) => !x.cancelado).map((x) => ({ ...x, sit: C().situacao(x, agora) }))
       .sort((a, b) => (b.respondidoEm || b.enviadoEm).localeCompare(a.respondidoEm || a.enviadoEm));
     const filtros = {
@@ -61,11 +62,11 @@ NutriDudu.pages.checkins = (function () {
         ${ui.kpi('Pontos de atenção', String(atencao), 'nota abaixo de 55%')}
       </section>
       ${programados.length ? `<section class="card"><h2 class="card-title">⏱️ Envios automáticos (${programados.length})</h2>
-        <div class="tabela-rolagem"><table class="tabela-simples"><thead><tr><th>Paciente</th><th>Programação</th><th>Próximo envio</th><th>Situação</th></tr></thead><tbody>
-        ${programados.map((p) => {
-          const prox = p.checkinProgramado.pausado ? null : C().proximosEnvios(p.checkinProgramado, agora, 1)[0];
-          return `<tr><td><a href="#/clientes/${encodeURIComponent(p.id)}/checkins">${esc(p.nome)}</a></td><td class="small">${esc(C().descreverProgramacao(p.checkinProgramado))}</td>
-            <td>${prox ? `${utils.data(prox)} ${utils.hora(prox)}` : '—'}</td><td>${p.checkinProgramado.pausado ? ui.badge('Pausado', 'alerta') : p.checkinProgramado.tentativa ? ui.badge('Falhou', 'perigo') : ui.badge('Ativo', 'sucesso')}</td></tr>`;
+        <div class="tabela-rolagem"><table class="tabela-simples"><thead><tr><th>Paciente</th><th>Questionário</th><th>Programação</th><th>Próximo envio</th><th>Situação</th></tr></thead><tbody>
+        ${programados.map(({ p, prog, q }) => {
+          const prox = prog.pausado ? null : C().proximosEnvios(prog, agora, 1)[0];
+          return `<tr><td><a href="#/clientes/${encodeURIComponent(p.id)}/checkins">${esc(p.nome)}</a></td><td class="small">${esc(q?.titulo || '—')}</td><td class="small">${esc(C().descreverProgramacao(prog))}</td>
+            <td>${prox ? `${utils.data(prox)} ${utils.hora(prox)}` : '—'}</td><td>${prog.pausado ? ui.badge('Pausado', 'alerta') : prog.tentativa ? ui.badge('Falhou', 'perigo') : ui.badge('Ativo', 'sucesso')}</td></tr>`;
         }).join('')}</tbody></table></div></section>` : ''}
       <section class="card">
         <div class="acoes-linha" role="tablist">${Object.entries(filtros).map(([id, [rot, l]]) => `<button type="button" class="btn btn-pequeno${estado.filtro === id ? ' btn-primary' : ''}" data-filtro="${id}">${rot} (${l.length})</button>`).join('')}</div>
@@ -282,7 +283,7 @@ NutriDudu.pages.checkins = (function () {
     const pode = permissoes.pode('configurarAgente') || permissoes.atual() === 'admin';
     const pessoaPor = Object.fromEntries(pessoas.map((p) => [p.id, p]));
     const revisar = lista.filter((x) => x.respondidoEm && !x.revisadoEm && !x.cancelado).length;
-    const conteudo = { envios: () => abaEnvios(lista, pessoaPor), questionarios: () => abaQuestionarios(cfg, pode), perguntas: () => abaPerguntas(cfg, pode) }[estado.aba]();
+    const conteudo = { envios: () => abaEnvios(lista, pessoaPor, cfg), questionarios: () => abaQuestionarios(cfg, pode), perguntas: () => abaPerguntas(cfg, pode) }[estado.aba]();
     container.innerHTML = `<div class="ck-raiz">
       ${ui.cabecalho('Check-ins', 'Questionários de acompanhamento: o paciente responde pelo celular e você vê a evolução.')}
       <nav class="abas" aria-label="Seções">${Object.entries(ABAS).map(([id, nome]) => `<button type="button" class="aba${estado.aba === id ? ' ativa' : ''}" data-aba="${id}"${estado.aba === id ? ' aria-current="page"' : ''}>${nome}${id === 'envios' && revisar ? ` <span class="contador">${revisar}</span>` : ''}</button>`).join('')}</nav>

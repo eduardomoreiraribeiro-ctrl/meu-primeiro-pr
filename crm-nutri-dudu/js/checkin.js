@@ -92,6 +92,46 @@ NutriDudu.checkin = (function () {
     { id: 'q_evolucao', categoria: 'bemestar', icone: '🪞', sigla: 'EVO', titulo: 'Percepção corporal', texto: 'Você consegue notar evolução no corpo em direção ao seu objetivo?', tipo: 'carinhas', rotulos: ['Bastante evolução', 'Consigo notar evolução', 'Não noto evolução', 'Talvez esteja regredindo', 'Estou regredindo'] },
     { id: 'q_humor', categoria: 'bemestar', icone: '💚', sigla: 'HUM', titulo: 'Humor e ansiedade', texto: 'Como você se sentiu emocionalmente nos últimos dias?', tipo: 'carinhas', explicacao: { ativo: true, texto: 'Quer me contar um pouco? Só eu vejo.' } },
     { id: 'q_recado', categoria: 'bemestar', icone: '💬', sigla: 'REC', titulo: 'Recado pro nutri', texto: 'Quer me contar mais alguma coisa? Dúvida, conquista, dificuldade…', tipo: 'texto' },
+    // ---- Check-in do fim de semana (segunda): tudo dia a dia, sexta, sábado e domingo (pedido do Eduardo).
+    ...['sexta', 'sábado', 'domingo'].map((dia) => ({
+      id: `q_fds_alim_${{ sexta: 'sex', 'sábado': 'sab', domingo: 'dom' }[dia]}`, categoria: 'alimentacao', icone: '🍽️', sigla: `AL${dia[0].toUpperCase()}${dia === 'sábado' ? 'A' : dia === 'sexta' ? 'X' : 'O'}`.slice(0, 5),
+      titulo: `Alimentação no ${dia === 'sexta' ? 'sexta' : dia}`.replace('no sexta', 'na sexta'), texto: `Como foi a sua alimentação ${dia === 'sexta' ? 'na sexta-feira' : `no ${dia}`}?`, tipo: 'carinhas',
+      explicacao: { ativo: true, texto: 'O que aconteceu nesse dia?' },
+    })),
+    ...['sexta', 'sábado', 'domingo'].map((dia) => ({
+      id: `q_fds_livres_${{ sexta: 'sex', 'sábado': 'sab', domingo: 'dom' }[dia]}`, categoria: 'alimentacao', icone: '🍔', sigla: `LV${dia === 'sexta' ? 'SX' : dia === 'sábado' ? 'SA' : 'DO'}`,
+      titulo: `Refeições livres ${dia === 'sexta' ? 'na sexta' : `no ${dia}`}`, texto: `Quantas refeições livres (fora do plano) você fez ${dia === 'sexta' ? 'na sexta-feira' : `no ${dia}`}?`,
+      tipo: 'escala', min: 0, max: 3, rotuloMin: 'Nenhuma', rotuloMax: '3 ou mais', inverter: true,
+      explicacao: { ativo: true, texto: 'O que você comeu e mais ou menos quanto?' },
+    })),
+    { id: 'q_fds_alcool', categoria: 'alimentacao', icone: '🍺', sigla: 'ALC', titulo: 'Bebida alcoólica (dias)', texto: 'Em quais dias você tomou bebida alcoólica?', tipo: 'opcoes', opcoes: [
+      { texto: 'Não bebi', nota: 2 },
+      { texto: 'Só sexta', nota: 0 }, { texto: 'Só sábado', nota: 0 }, { texto: 'Só domingo', nota: 0 },
+      { texto: 'Sexta e sábado', nota: -1 }, { texto: 'Sábado e domingo', nota: -1 }, { texto: 'Sexta e domingo', nota: -1 },
+      { texto: 'Sexta, sábado e domingo', nota: -2 },
+    ] },
+    { id: 'q_fds_doses', categoria: 'alimentacao', icone: '🥂', sigla: 'DOS', titulo: 'Doses no fim de semana', texto: 'Somando o fim de semana, quantas doses (latas, taças ou copos) você bebeu? Se não bebeu, marque 0.', tipo: 'escala', min: 0, max: 10, rotuloMin: 'Nenhuma', rotuloMax: '10 ou mais', inverter: true },
+    { id: 'q_fds_forca', categoria: 'treino', icone: '🏋️', sigla: 'FFS', titulo: 'Treino de força (dias)', texto: 'Em quais dias você fez treino de força? (musculação, crossfit, hyrox, funcional…)', tipo: 'opcoes', opcoes: [
+      { texto: 'Sexta, sábado e domingo', nota: 2 },
+      { texto: 'Sexta e sábado', nota: 2 }, { texto: 'Sábado e domingo', nota: 2 }, { texto: 'Sexta e domingo', nota: 2 },
+      { texto: 'Só sexta', nota: 1 }, { texto: 'Só sábado', nota: 1 }, { texto: 'Só domingo', nota: 1 },
+      { texto: 'Nenhum: era descanso, como combinado', nota: 0 },
+      { texto: 'Nenhum: não consegui treinar', nota: -2 },
+    ], explicacao: { ativo: true, texto: 'O que atrapalhou o treino?' } },
+    { id: 'q_fds_cardio', categoria: 'treino', icone: '🏃', sigla: 'CFS', titulo: 'Cardio e esportes (dias)', texto: 'Em quais dias você fez cardio ou esporte? (corrida, bike, caminhada, futebol, futevôlei, beach tennis…)', tipo: 'opcoes', opcoes: [
+      { texto: 'Sexta, sábado e domingo', nota: 2 },
+      { texto: 'Sexta e sábado', nota: 2 }, { texto: 'Sábado e domingo', nota: 2 }, { texto: 'Sexta e domingo', nota: 2 },
+      { texto: 'Só sexta', nota: 1 }, { texto: 'Só sábado', nota: 1 }, { texto: 'Só domingo', nota: 1 },
+      { texto: 'Nenhum: era descanso, como combinado', nota: 0 },
+      { texto: 'Nenhum: não consegui', nota: -2 },
+    ] },
+    { id: 'q_fds_agua', categoria: 'alimentacao', icone: '💧', sigla: 'AFS', titulo: 'Água no fim de semana', texto: 'Como foi a sua ingestão de água no fim de semana?', tipo: 'opcoes', opcoes: [
+      { texto: 'Bebi a quantidade do plano', nota: 2 },
+      { texto: 'Um pouco menos que o plano', nota: 0 },
+      { texto: 'Bem menos que o plano', nota: -2 },
+    ] },
+    { id: 'q_fds_sono', categoria: 'sono', icone: '😴', sigla: 'SFS', titulo: 'Sono no fim de semana', texto: 'Como foi o seu sono no fim de semana?', tipo: 'carinhas', explicacao: { ativo: true, texto: 'O que atrapalhou o sono?' } },
+    { id: 'q_fds_energia', categoria: 'sono', icone: '⚡', sigla: 'ENS', titulo: 'Energia para a semana', texto: 'Com que energia você começa esta semana?', tipo: 'carinhas', rotulos: ['Muita energia', 'Boa', 'Mais ou menos', 'Pouca energia', 'Sem energia nenhuma'] },
   ];
 
   const QUESTIONARIOS_PADRAO = [
@@ -109,9 +149,23 @@ NutriDudu.checkin = (function () {
         ['q_horas_sono', 2], ['q_disposicao', 4], ['q_agua', 4], ['q_digestao', 3], ['q_recado', 1],
       ].map(([perguntaId, peso]) => ({ perguntaId, peso, ativo: true })),
     },
+    {
+      id: 'qs_fimdesemana', titulo: 'Check-in do fim de semana', descricao: 'Para a segunda-feira: como foram a sexta, o sábado e o domingo, dia a dia.',
+      itens: [
+        ['q_fds_alim_sex', 4], ['q_fds_alim_sab', 4], ['q_fds_alim_dom', 4],
+        ['q_fds_livres_sex', 3], ['q_fds_livres_sab', 3], ['q_fds_livres_dom', 3],
+        ['q_fds_alcool', 3], ['q_fds_doses', 2], ['q_fds_forca', 3], ['q_fds_cardio', 3],
+        ['q_fds_agua', 2], ['q_fds_sono', 2], ['q_fds_energia', 3], ['q_recado', 1],
+      ].map(([perguntaId, peso]) => ({ perguntaId, peso, ativo: true })),
+    },
   ];
 
   const PADRAO = { perguntas: BIBLIOTECA, questionarios: QUESTIONARIOS_PADRAO, prazoDias: 3 };
+
+  // Cada paciente pode ter até dois envios automáticos (ex.: fim de semana na segunda e semana na quinta).
+  const CAMPOS_PROGRAMACAO = ['checkinProgramado', 'checkinProgramado2'];
+  /** [{ campo, prog }] das programações que existem no cadastro (ativas ou não). */
+  const programacoes = (pessoa) => CAMPOS_PROGRAMACAO.filter((campo) => pessoa?.[campo]).map((campo) => ({ campo, prog: pessoa[campo] }));
 
   /** Configuração salva (documento "checkin") com a biblioteca padrão por baixo. */
   function configuracao(doc = {}) {
@@ -376,6 +430,6 @@ NutriDudu.checkin = (function () {
   return {
     FREQUENCIAS, proximosEnvios, ultimoEnvioDevido, descreverProgramacao, isoLocal, diaComHora,
     TIPOS, CARINHAS, CATEGORIAS, BIBLIOTECA, QUESTIONARIOS_PADRAO, PESO_PADRAO, EMOJI_FAIXA, ROTULO_FAIXA,
-    configuracao, carinhasDe, nota, rotuloResposta, quantidade, pedeExplicacao, metaDe, pesoDe, textoResposta, faixa, score, corScore, montarPerguntas, validarRespostas, situacao,
+    CAMPOS_PROGRAMACAO, programacoes, configuracao, carinhasDe, nota, rotuloResposta, quantidade, pedeExplicacao, metaDe, pesoDe, textoResposta, faixa, score, corScore, montarPerguntas, validarRespostas, situacao,
   };
 })();
