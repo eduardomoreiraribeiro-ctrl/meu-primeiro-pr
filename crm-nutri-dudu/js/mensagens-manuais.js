@@ -62,6 +62,7 @@ NutriDudu.mensagensManuais = (function () {
     const pessoaPor = Object.fromEntries(d.pessoas.map((p) => [p.id, p]));
     const profPor = Object.fromEntries((d.profissionais || []).map((p) => [p.id, p]));
     const itens = [];
+    const fora = []; // check-ins de hoje que não entraram na lista, com o motivo
     const add = (x) => { if (x.pessoa && telefone(x.pessoa) && !x.pessoa.automacoesDesligadas) itens.push(x); };
     const consultas = d.consultas.filter((c) => c.status !== 'cancelada');
 
@@ -106,13 +107,26 @@ NutriDudu.mensagensManuais = (function () {
     //    e fica até ser enviado, enquanto o prazo de resposta valer. O e-mail continua saindo no horário programado.
     const C = NutriDudu.checkin;
     if (C && d.checkinCfg) {
+      const hojeIso = utils.isoDia(agora);
       d.pessoas.forEach((p) => C.programacoes(p).forEach(({ campo, prog }) => {
-        if (!prog?.ativo || prog.pausado || p.status === 'inativo') return;
+        if (!prog?.ativo) return;
         const fimDoDia = new Date(agora); fimDoDia.setHours(23, 59, 59, 999);
         const slot = C.ultimoEnvioDevido(prog, fimDoDia);
-        if (!slot || prog.ultimoSlot === C.isoLocal(slot) || agora - slot > (Number(prog.prazoDias) || 3) * DIA) return;
+        // Quem tinha check-in hoje e não entrou na lista: aparece com o motivo, para corrigir o cadastro.
+        const deHoje = slot && utils.isoDia(slot) === hojeIso;
+        const foraHoje = (motivo) => { if (deHoje) fora.push({ pessoa: p, motivo }); };
+        if (p.status === 'inativo') return foraHoje('paciente marcado como inativo');
+        if (prog.pausado) return foraHoje('envio automático pausado');
+        if (!slot || agora - slot > (Number(prog.prazoDias) || 3) * DIA) return;
+        if (prog.ultimoSlot === C.isoLocal(slot)) {
+          // Saiu por e-mail e ainda falta o WhatsApp: já aparece na lista como "já foi por e-mail".
+          const porEmail = (d.checkins || []).some((ck) => ck.pessoaId === p.id && ck.canal === 'email' && !ck.whatsEm && utils.isoDia(ck.enviadoEm) === hojeIso);
+          return porEmail ? undefined : foraHoje('já enviado hoje (ou marcado como "Já foi")');
+        }
         const q = d.checkinCfg.questionarios.find((x) => x.id === prog.questionarioId && x.ativo !== false);
-        if (!q) return;
+        if (!q) return foraHoje('o questionário deste envio foi desativado');
+        if (p.automacoesDesligadas) return foraHoje('mensagens automáticas desligadas no cadastro');
+        if (!telefone(p)) return foraHoje(`telefone incompleto ou sem DDD no cadastro${p.telefone ? ` (${p.telefone})` : ''}`);
         add({ chave: `checkin:${p.id}:${campo}:${C.isoLocal(slot)}`, tipo: 'checkin', pessoa: p, questionario: q, slot, campo, detalhe: `${q.titulo} · ${utils.isoDia(slot) === utils.isoDia(agora) ? 'de hoje' : `programado ${NOMES_DIA[slot.getDay()]} (${utils.data(slot).slice(0, 5)}) · atrasado`}`, precisaLink: true });
       }));
       // 3b. Check-in que já saiu por e-mail: manda o mesmo link pelo WhatsApp (enquanto o prazo de resposta valer).
@@ -176,7 +190,9 @@ NutriDudu.mensagensManuais = (function () {
     }
 
     const ordem = Object.keys(TIPOS);
-    return itens.sort((a, b) => ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo));
+    const lista = itens.sort((a, b) => ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo));
+    lista.fora = fora;
+    return lista;
   }
 
   const base = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
@@ -257,6 +273,9 @@ NutriDudu.mensagensManuais = (function () {
         </div>
         <p class="muted small card-sub">Pelo seu WhatsApp: toque em "Abrir no WhatsApp", confira e envie. Os links de check-in e pré-anamnese são criados na hora.</p>
         ${itens.length ? `<ul class="lista-acao">${lista}</ul>` : '<p class="tudo-certo">✓ Nenhuma mensagem pendente agora.</p>'}
+        ${itens.fora?.length ? `<details class="mm-fora"${itens.fora.some((f) => !/já enviado/.test(f.motivo)) ? ' open' : ''}><summary>Check-ins de hoje que ficaram de fora (${itens.fora.length})</summary>
+          <ul class="lista-acao">${itens.fora.map((f) => `<li><span class="item-acao-texto"><a href="#/clientes/${encodeURIComponent(f.pessoa.id)}">${esc(f.pessoa.nome)}</a>
+            <span class="muted small bloco">${esc(f.motivo)}</span></span></li>`).join('')}</ul></details>` : ''}
       </section>`;
   }
 

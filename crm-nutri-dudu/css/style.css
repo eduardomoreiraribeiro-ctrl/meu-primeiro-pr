@@ -1860,3 +1860,5 @@ td .ac-selo { padding: 0 4px; border: 0; background: none; font-size: 0.8rem; cu
 .rel-item legend { font-weight: 600; padding: 0 6px; }
 .ck-filtro-q { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; }
 .ck-filtro-q select { max-width: 260px; }
+.mm-fora { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+.mm-fora summary { cursor: pointer; font-weight: 600; color: var(--alerta); }
