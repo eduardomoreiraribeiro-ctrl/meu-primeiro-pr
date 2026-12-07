@@ -1,7 +1,7 @@
 // Edge Function "whatsapp-webhook" do CRM Nutri Dudu — ARQUIVO GERADO, não edite à mão.
 // Gerado por supabase/montar-funcoes.mjs a partir de js/*.js e supabase/fonte/*.js.
 // Para publicar: Supabase › Edge Functions › (nova função ou a existente) › cole este arquivo inteiro › Deploy.
-// Versão: 8530b2
+// Versão: 84c784
 
 import Anthropic from 'npm:@anthropic-ai/sdk@0.133.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
@@ -1644,6 +1644,8 @@ NutriDudu.checkin = (function () {
   // Cada paciente pode ter até dois envios automáticos (ex.: fim de semana na segunda e semana na quinta).
   const CAMPOS_PROGRAMACAO = ['checkinProgramado', 'checkinProgramado2'];
   /** [{ campo, prog }] das programações que existem no cadastro (ativas ou não). */
+  /** Falha de envio que ainda vale (some quando aquele check-in já saiu por outro caminho). */
+  const falhaAtual = (prog) => (prog?.tentativa && prog.tentativa.slot !== prog.ultimoSlot ? prog.tentativa : null);
   const programacoes = (pessoa) => CAMPOS_PROGRAMACAO.filter((campo) => pessoa?.[campo]).map((campo) => ({ campo, prog: pessoa[campo] }));
 
   /** Configuração salva (documento "checkin") com a biblioteca padrão por baixo. */
@@ -1909,7 +1911,7 @@ NutriDudu.checkin = (function () {
   return {
     FREQUENCIAS, proximosEnvios, ultimoEnvioDevido, descreverProgramacao, isoLocal, diaComHora,
     TIPOS, CARINHAS, CATEGORIAS, BIBLIOTECA, QUESTIONARIOS_PADRAO, PESO_PADRAO, EMOJI_FAIXA, ROTULO_FAIXA,
-    CAMPOS_PROGRAMACAO, programacoes, configuracao, carinhasDe, nota, rotuloResposta, quantidade, pedeExplicacao, metaDe, pesoDe, textoResposta, faixa, score, corScore, montarPerguntas, validarRespostas, situacao,
+    CAMPOS_PROGRAMACAO, programacoes, falhaAtual, configuracao, carinhasDe, nota, rotuloResposta, quantidade, pedeExplicacao, metaDe, pesoDe, textoResposta, faixa, score, corScore, montarPerguntas, validarRespostas, situacao,
   };
 })();
 
@@ -4655,7 +4657,7 @@ const NutriDuduAutomacoes = (() => {
             registrar('checkin', pessoa, r, q.titulo);
             const atual = await repo.pega('pessoas', pessoa.id);
             if (r.ok) {
-              await repo.grava('pessoas', { ...atual, [campo]: { ...(atual[campo] || prog), ultimoSlot: chaveSlot }, atualizadoEm: agoraIso() });
+              await repo.grava('pessoas', { ...atual, [campo]: { ...(atual[campo] || prog), ultimoSlot: chaveSlot, tentativa: null }, atualizadoEm: agoraIso() });
             } else {
               const ck = await repo.pega('checkins', id);
               if (ck) await repo.grava('checkins', { ...ck, cancelado: true, canceladoEm: agoraIso(), motivoCancelamento: 'falha no envio do e-mail' });

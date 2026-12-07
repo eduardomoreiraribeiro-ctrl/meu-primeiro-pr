@@ -110,7 +110,7 @@ NutriDudu.checkinFicha = (function () {
     const { ui } = NutriDudu;
     const q = cfg?.questionarios.find((x) => x.id === prog.questionarioId);
     const proximos = prog.pausado ? [] : C().proximosEnvios(prog, new Date(), 3);
-    const erro = prog.tentativa?.erro;
+    const erro = C().falhaAtual(prog)?.erro;
     return `<div class="ck-prog">
       <div><span>⏱️ <strong>Envio automático:</strong> ${esc(q?.titulo || 'questionário removido')} · ${esc(C().descreverProgramacao(prog))}
         ${prog.pausado ? ui.badge('Pausado', 'alerta') : ui.badge('Ativo', 'sucesso')}</span>

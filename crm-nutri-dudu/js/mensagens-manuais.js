@@ -199,7 +199,7 @@ NutriDudu.mensagensManuais = (function () {
         pessoaId: p.id, questionarioId: item.questionario.id, titulo: item.questionario.titulo, perguntas: C.montarPerguntas(item.questionario, cfg.perguntas), codigo,
         enviadoEm: agoraIso, prazo: fim.toISOString(), enviadoPor: permissoes.atual(), manual: true, respostas: null, score: null,
       }, { id: await ficha.resumo(codigo) });
-      await store.update('pessoas', p.id, { [campo]: { ...prog, ultimoSlot: C.isoLocal(item.slot) } });
+      await store.update('pessoas', p.id, { [campo]: { ...prog, ultimoSlot: C.isoLocal(item.slot), tentativa: null } });
       const prazo = `${NOMES_DIA[fim.getDay()]} (${utils.data(fim).slice(0, 5)})`;
       return texto('checkinDisponivel', [primeiroNome(p.nome), item.questionario.titulo.toLowerCase(), linkCheckin(codigo), prazo], p);
     }
@@ -287,7 +287,7 @@ NutriDudu.mensagensManuais = (function () {
         } else if (item.tipo === 'checkin') {
           const p = (await NutriDudu.store.get('pessoas', item.pessoa.id)) || item.pessoa;
           const campo = item.campo || 'checkinProgramado';
-          await NutriDudu.store.update('pessoas', p.id, { [campo]: { ...p[campo], ultimoSlot: NutriDudu.checkin.isoLocal(item.slot) } });
+          await NutriDudu.store.update('pessoas', p.id, { [campo]: { ...p[campo], ultimoSlot: NutriDudu.checkin.isoLocal(item.slot), tentativa: null } });
         } else if (item.tipo === 'pre') {
           await NutriDudu.store.update('consultas', item.consulta.id, { manual: { ...(item.consulta.manual || {}), pre: new Date().toISOString() } });
         } else await marcarEnviado(item, { pulou: true });

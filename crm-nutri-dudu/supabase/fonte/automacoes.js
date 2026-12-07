@@ -749,7 +749,7 @@ const NutriDuduAutomacoes = (() => {
             registrar('checkin', pessoa, r, q.titulo);
             const atual = await repo.pega('pessoas', pessoa.id);
             if (r.ok) {
-              await repo.grava('pessoas', { ...atual, [campo]: { ...(atual[campo] || prog), ultimoSlot: chaveSlot }, atualizadoEm: agoraIso() });
+              await repo.grava('pessoas', { ...atual, [campo]: { ...(atual[campo] || prog), ultimoSlot: chaveSlot, tentativa: null }, atualizadoEm: agoraIso() });
             } else {
               const ck = await repo.pega('checkins', id);
               if (ck) await repo.grava('checkins', { ...ck, cancelado: true, canceladoEm: agoraIso(), motivoCancelamento: 'falha no envio do e-mail' });

@@ -66,7 +66,7 @@ NutriDudu.pages.checkins = (function () {
         ${programados.map(({ p, prog, q }) => {
           const prox = prog.pausado ? null : C().proximosEnvios(prog, agora, 1)[0];
           return `<tr><td><a href="#/clientes/${encodeURIComponent(p.id)}/checkins">${esc(p.nome)}</a></td><td class="small">${esc(q?.titulo || '—')}</td><td class="small">${esc(C().descreverProgramacao(prog))}</td>
-            <td>${prox ? `${utils.data(prox)} ${utils.hora(prox)}` : '—'}</td><td>${prog.pausado ? ui.badge('Pausado', 'alerta') : prog.tentativa ? ui.badge('Falhou', 'perigo') : ui.badge('Ativo', 'sucesso')}</td></tr>`;
+            <td>${prox ? `${utils.data(prox)} ${utils.hora(prox)}` : '—'}</td><td>${prog.pausado ? ui.badge('Pausado', 'alerta') : C().falhaAtual(prog) ? ui.badge('Falhou', 'perigo') : ui.badge('Ativo', 'sucesso')}</td></tr>`;
         }).join('')}</tbody></table></div></section>` : ''}
       <section class="card">
         <div class="acoes-linha" role="tablist">${Object.entries(filtros).map(([id, [rot, l]]) => `<button type="button" class="btn btn-pequeno${estado.filtro === id ? ' btn-primary' : ''}" data-filtro="${id}">${rot} (${l.length})</button>`).join('')}</div>

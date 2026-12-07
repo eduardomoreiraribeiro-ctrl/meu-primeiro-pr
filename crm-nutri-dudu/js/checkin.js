@@ -165,6 +165,8 @@ NutriDudu.checkin = (function () {
   // Cada paciente pode ter até dois envios automáticos (ex.: fim de semana na segunda e semana na quinta).
   const CAMPOS_PROGRAMACAO = ['checkinProgramado', 'checkinProgramado2'];
   /** [{ campo, prog }] das programações que existem no cadastro (ativas ou não). */
+  /** Falha de envio que ainda vale (some quando aquele check-in já saiu por outro caminho). */
+  const falhaAtual = (prog) => (prog?.tentativa && prog.tentativa.slot !== prog.ultimoSlot ? prog.tentativa : null);
   const programacoes = (pessoa) => CAMPOS_PROGRAMACAO.filter((campo) => pessoa?.[campo]).map((campo) => ({ campo, prog: pessoa[campo] }));
 
   /** Configuração salva (documento "checkin") com a biblioteca padrão por baixo. */
@@ -430,6 +432,6 @@ NutriDudu.checkin = (function () {
   return {
     FREQUENCIAS, proximosEnvios, ultimoEnvioDevido, descreverProgramacao, isoLocal, diaComHora,
     TIPOS, CARINHAS, CATEGORIAS, BIBLIOTECA, QUESTIONARIOS_PADRAO, PESO_PADRAO, EMOJI_FAIXA, ROTULO_FAIXA,
-    CAMPOS_PROGRAMACAO, programacoes, configuracao, carinhasDe, nota, rotuloResposta, quantidade, pedeExplicacao, metaDe, pesoDe, textoResposta, faixa, score, corScore, montarPerguntas, validarRespostas, situacao,
+    CAMPOS_PROGRAMACAO, programacoes, falhaAtual, configuracao, carinhasDe, nota, rotuloResposta, quantidade, pedeExplicacao, metaDe, pesoDe, textoResposta, faixa, score, corScore, montarPerguntas, validarRespostas, situacao,
   };
 })();
