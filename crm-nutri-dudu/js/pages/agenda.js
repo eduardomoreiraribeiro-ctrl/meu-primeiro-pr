@@ -146,7 +146,8 @@ NutriDudu.pages.agenda = (function () {
         new Date(b.inicio) < fimDia && new Date(b.fim) > inicioDia).map((b) => {
         const ini = Math.max(new Date(b.inicio) < inicioDia ? 0 : minutosDoDia(new Date(b.inicio)), inicioMin);
         const fim = Math.min(new Date(b.fim) >= fimDia ? 24 * 60 : minutosDoDia(new Date(b.fim)), fimMin);
-        return fim > ini ? `<div class="cal-bloqueio" style="top:${(ini - inicioMin) * PX_POR_MIN}px;height:${(fim - ini) * PX_POR_MIN}px" title="${utils.escapeHtml(b.motivo)}"><span>${utils.escapeHtml(b.motivo)}</span></div>` : '';
+        const rotulo = `${b.motivo}${b.soPresencial ? ' · só presencial' : ''}`;
+        return fim > ini ? `<div class="cal-bloqueio${b.soPresencial ? ' cal-bloqueio-parcial' : ''}" style="top:${(ini - inicioMin) * PX_POR_MIN}px;height:${(fim - ini) * PX_POR_MIN}px" title="${utils.escapeHtml(rotulo)}"><span>${utils.escapeHtml(rotulo)}</span></div>` : '';
       }).join('');
 
       const doDia = d.consultas
@@ -231,7 +232,7 @@ NutriDudu.pages.agenda = (function () {
         <section class="card agenda-dia">
           <h2 class="card-title">${utils.escapeHtml(utils.diaPorExtenso(dia))}</h2>
           <ul class="lista-simples">
-            ${bloqueios.map((b) => `<li class="bloqueio"><span class="hora">${b.diaInteiro ? 'Dia todo' : `${utils.hora(b.inicio)}`}</span><span>Bloqueio: ${utils.escapeHtml(b.motivo)}${b.profissionalId ? ` · ${utils.escapeHtml(d.profPorId[b.profissionalId]?.nome || '')}` : ' · clínica toda'}</span></li>`).join('')}
+            ${bloqueios.map((b) => `<li class="bloqueio"><span class="hora">${b.diaInteiro ? 'Dia todo' : `${utils.hora(b.inicio)}`}</span><span>Bloqueio${b.soPresencial ? ' (só presencial)' : ''}: ${utils.escapeHtml(b.motivo)}${b.profissionalId ? ` · ${utils.escapeHtml(d.profPorId[b.profissionalId]?.nome || '')}` : ' · clínica toda'}</span></li>`).join('')}
             ${doDia.map((c) => {
               const privado = meuId && c.profissionalId !== meuId;
               const prof = d.profPorId[c.profissionalId];

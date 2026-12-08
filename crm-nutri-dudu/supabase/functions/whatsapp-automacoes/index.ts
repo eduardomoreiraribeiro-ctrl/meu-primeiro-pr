@@ -1,7 +1,7 @@
 // Edge Function "whatsapp-automacoes" do CRM Nutri Dudu — ARQUIVO GERADO, não edite à mão.
 // Gerado por supabase/montar-funcoes.mjs a partir de js/*.js e supabase/fonte/*.js.
 // Para publicar: Supabase › Edge Functions › (nova função ou a existente) › cole este arquivo inteiro › Deploy.
-// Versão: a751c6
+// Versão: b3dc1c
 
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
 
@@ -496,9 +496,13 @@ NutriDudu.agenda = (function () {
       .sort((a, b) => a.inicio - b.inicio);
   }
 
-  /** Bloqueios do profissional (ou da clínica toda) que encostam no intervalo. */
-  function bloqueiosNoIntervalo(profissionalId, inicio, fim, bloqueios) {
+  /**
+   * Bloqueios do profissional (ou da clínica toda) que encostam no intervalo.
+   * Bloqueio "só presencial" (soPresencial) não fecha o atendimento online.
+   */
+  function bloqueiosNoIntervalo(profissionalId, inicio, fim, bloqueios, modalidade = null) {
     return bloqueios.filter((b) => (!b.profissionalId || b.profissionalId === profissionalId) &&
+      !(b.soPresencial && modalidade === 'online') &&
       sobrepoe(inicio, fim, new Date(b.inicio), new Date(b.fim)));
   }
 
@@ -536,8 +540,8 @@ NutriDudu.agenda = (function () {
       }
     }
 
-    bloqueiosNoIntervalo(profissionalId, inicio, fim, ctx.bloqueios).forEach((b) => {
-      problemas.push({ tipo: 'bloqueio', mensagem: `Horário bloqueado: ${b.motivo}.` });
+    bloqueiosNoIntervalo(profissionalId, inicio, fim, ctx.bloqueios, modalidade).forEach((b) => {
+      problemas.push({ tipo: 'bloqueio', mensagem: `Horário bloqueado${b.soPresencial ? ' para presencial' : ''}: ${b.motivo}.` });
     });
 
     const intervalo = ctx.geral?.intervaloEntreConsultasMin || 0;

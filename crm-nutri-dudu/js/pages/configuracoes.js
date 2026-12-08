@@ -211,6 +211,10 @@ NutriDudu.pages.configuracoes = (function () {
   // ---------------- Bloqueios ----------------
 
   function descreverBloqueio(b) {
+    return descreverPeriodo(b) + (b.soPresencial ? ' · só presencial (online liberado)' : '');
+  }
+
+  function descreverPeriodo(b) {
     const { utils } = NutriDudu;
     if (b.diaInteiro) {
       const ini = utils.data(b.inicio);
@@ -234,6 +238,7 @@ NutriDudu.pages.configuracoes = (function () {
     return {
       profissionalId: f.valor(form, 'profissionalId') || null,
       motivo: f.valor(form, 'motivo'),
+      soPresencial: f.valor(form, 'vale') === 'presencial',
       diaInteiro,
       dataInicio, dataFim, horaInicio, horaFim,
       inicio: quando(dataInicio, horaInicio),
@@ -263,6 +268,7 @@ NutriDudu.pages.configuracoes = (function () {
     const corpo = `
       ${f.selecao('profissionalId', 'Agenda bloqueada', opcoes, opcoes[0]?.[0] ?? '')}
       ${f.texto('motivo', 'Motivo', '', { obrigatorio: true, placeholder: 'Ex.: Férias, Feriado, Curso' })}
+      ${f.selecao('vale', 'Vale para', { tudo: 'Presencial e online', presencial: 'Só presencial (online continua liberado)' }, 'tudo')}
       ${f.chave('diaInteiro', 'Dia inteiro', true)}
       <div class="grade-2">
         ${f.texto('dataInicio', 'De', hoje, { tipo: 'date', obrigatorio: true })}
@@ -286,6 +292,7 @@ NutriDudu.pages.configuracoes = (function () {
           fim: d.fim.toISOString(),
           diaInteiro: d.diaInteiro,
           motivo: d.motivo,
+          soPresencial: d.soPresencial,
         });
         ui.toast('Bloqueio criado.');
       },
@@ -1049,7 +1056,7 @@ NutriDudu.pages.configuracoes = (function () {
       <section class="card">
         <div class="secao-cabecalho">
           <h2 class="card-title">Bloqueios na agenda</h2>
-          ${podeCriarBloqueio ? '<button type="button" class="btn btn-pequeno" data-novo-bloqueio>+ Novo bloqueio</button>' : ''}
+          ${podeCriarBloqueio ? '<button type="button" class="btn btn-pequeno" data-importar-bloqueios>Importar lista</button> <button type="button" class="btn btn-pequeno" data-novo-bloqueio>+ Novo bloqueio</button>' : ''}
         </div>
         <p class="muted small card-sub">Férias, feriados e compromissos: a agenda e o agente não oferecem esses horários.</p>
         ${futuros.length ? `<ul class="lista-simples">${futuros.map(itemBloqueio).join('')}</ul>` : ui.vazio('Nenhum bloqueio programado.')}
@@ -1112,6 +1119,7 @@ NutriDudu.pages.configuracoes = (function () {
     container.querySelectorAll('[data-ativo-prof]').forEach((b) => b.addEventListener('click', () => alternarProfissional(porId(profissionais, b.dataset.ativoProf), profissionais, consultas)));
     container.querySelectorAll('[data-horarios]').forEach((b) => b.addEventListener('click', () => abrirHorarios(porId(profissionais, b.dataset.horarios), horarios)));
     container.querySelector('[data-novo-bloqueio]')?.addEventListener('click', () => abrirBloqueio(profissionais, consultas));
+    container.querySelector('[data-importar-bloqueios]')?.addEventListener('click', () => NutriDudu.importarBloqueios.abrir(profissionais, consultas));
     container.querySelectorAll('[data-remover-bloqueio]').forEach((b) => b.addEventListener('click', () => excluirBloqueio(porId(bloqueios, b.dataset.removerBloqueio))));
     container.querySelector('[data-editar-regras]')?.addEventListener('click', () => abrirRegras(geral));
     container.querySelectorAll('[name="tema"]').forEach((r) => r.addEventListener('change', () => NutriDudu.tema.definir(r.value)));
